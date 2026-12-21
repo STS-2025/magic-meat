@@ -15,9 +15,10 @@ import {
   User,
   Phone,
   Layers,
-  Sparkles
+  Sparkles,
+  CircleDollarSign
 } from 'lucide-react';
-import { fetchProducts, fetchBranchStock, processSale } from '../services/supabase.js';
+import { fetchProducts, fetchBranchStock, fetchCreditCustomers, processSale } from '../services/supabase.js';
 import { CUTTING_STYLES } from '../services/mockData.js';
 import ReceiptModal from './ReceiptModal.jsx';
 import { useToast } from './ToastProvider.jsx';
@@ -46,6 +47,8 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
   const customWeightInputRef = useRef(null);
   const [customerName, setCustomerName] = useState(savedDraft.customerName || '');
   const [customerPhone, setCustomerPhone] = useState(savedDraft.customerPhone || '');
+  const [creditCustomers, setCreditCustomers] = useState([]);
+  const [showCustomerSuggestions, setShowCustomerSuggestions] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState(savedDraft.paymentMethod || 'cash');
   const [tenderedAmount, setTenderedAmount] = useState(savedDraft.tenderedAmount || '');
   const [loading, setLoading] = useState(false);
@@ -61,6 +64,18 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
 
   useEffect(() => {
     loadData();
+  }, [currentBranchId]);
+
+  useEffect(() => {
+    let active = true;
+    if (!currentBranchId) {
+      setCreditCustomers([]);
+      return () => { active = false; };
+    }
+    fetchCreditCustomers({ branchId: currentBranchId }).then(result => {
+      if (active) setCreditCustomers((result.data || []).filter(customer => customer.balance_due > 0));
+    });
+    return () => { active = false; };
   }, [currentBranchId]);
 
   useEffect(() => {
@@ -92,6 +107,20 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
       return matchesCategory && matchesSearch;
     });
   }, [products, selectedCategory, searchQuery]);
+
+  const matchingCreditCustomers = useMemo(() => {
+    const query = customerName.trim().toLocaleLowerCase();
+    if (!query || !showCustomerSuggestions) return [];
+    return creditCustomers
+      .filter(customer => customer.customer_name.toLocaleLowerCase().includes(query))
+      .slice(0, 6);
+  }, [creditCustomers, customerName, showCustomerSuggestions]);
+
+  function selectCreditCustomer(customer) {
+    setCustomerName(customer.customer_name);
+    setCustomerPhone(customer.customer_phone || '');
+    setShowCustomerSuggestions(false);
+  }
 
   // Cart operations
   function addToCart(product, grams = 500) {
@@ -178,6 +207,7 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
     setCustomerName('');
     setCustomerPhone('');
     setTenderedAmount('');
+    setPaymentMethod('cash');
   }
 
   // Cart totals
@@ -187,21 +217,40 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
     0
   );
 
-  const tenderedNum = Number(tenderedAmount) || totalAmount;
+  const tenderedParsed = tenderedAmount.trim() === '' ? totalAmount : Number(tenderedAmount);
+  const tenderedNum = Number.isFinite(tenderedParsed) ? Math.max(0, tenderedParsed) : 0;
   const changeAmount = Math.max(0, tenderedNum - totalAmount);
+  const amountReceivedAtCounter = paymentMethod === 'credit'
+    ? 0
+    : paymentMethod === 'cash'
+      ? tenderedNum
+      : totalAmount;
+  const balanceDueAtCheckout = Math.max(0, totalAmount - Math.min(totalAmount, amountReceivedAtCounter));
+  const isCreditBill = balanceDueAtCheckout > 0;
+
+  function choosePaymentMethod(method) {
+    setPaymentMethod(method);
+    if (method === 'credit') setTenderedAmount('0');
+    else if (method === 'cash') setTenderedAmount('');
+  }
 
   // Checkout execution
   async function handleCheckout() {
     if (cart.length === 0) return;
+    if (isCreditBill && !customerName.trim()) {
+      toast('Enter the customer name to save this credit bill.', 'error');
+      return;
+    }
 
     setLoading(true);
     try {
+      const checkoutPaymentMethod = isCreditBill ? 'credit' : paymentMethod;
       const res = await processSale({
         branchId: currentBranchId,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
-        paymentMethod,
-        tenderedAmount: paymentMethod === 'cash' ? tenderedNum : totalAmount,
+        paymentMethod: checkoutPaymentMethod,
+        tenderedAmount: amountReceivedAtCounter,
         items: cart,
         cashierName: profile?.full_name || 'Staff Cashier'
       });
@@ -215,11 +264,12 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
           cashier_name: profile?.full_name || 'Staff Cashier',
           customer_name: customerName,
           customer_phone: customerPhone,
-          payment_method: paymentMethod,
+          payment_method: checkoutPaymentMethod,
           subtotal: totalAmount,
           total_amount: totalAmount,
-          tendered_amount: paymentMethod === 'cash' ? tenderedNum : totalAmount,
-          change_amount: changeAmount,
+          tendered_amount: amountReceivedAtCounter,
+          change_amount: paymentMethod === 'cash' && !isCreditBill ? changeAmount : 0,
+          balance_due: balanceDueAtCheckout,
           created_at: new Date().toISOString(),
           items: cart.map(it => ({
             product_name: it.name,
@@ -233,6 +283,9 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
         setLastSale(saleRecord);
         setShowReceipt(true);
         clearCart();
+        fetchCreditCustomers({ branchId: currentBranchId }).then(customerRes => {
+          setCreditCustomers((customerRes.data || []).filter(customer => customer.balance_due > 0));
+        });
         loadData(); // reload stock
         toast(`Bill #${res.invoiceCode || res.invoiceNo} successfully generated!`);
       } else {
@@ -414,10 +467,44 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
               <User size={14} className="input-icon" />
               <input
                 type="text"
-                placeholder="Customer Name (Optional)"
+                placeholder={isCreditBill ? 'Customer Name (Required for credit)' : 'Customer Name (Optional)'}
+                required={isCreditBill}
                 value={customerName}
-                onChange={e => setCustomerName(e.target.value)}
+                autoComplete="off"
+                role="combobox"
+                aria-expanded={matchingCreditCustomers.length > 0}
+                aria-controls="credit-customer-suggestions"
+                onFocus={() => setShowCustomerSuggestions(true)}
+                onBlur={() => setTimeout(() => setShowCustomerSuggestions(false), 120)}
+                onKeyDown={event => {
+                  if (event.key === 'Escape') setShowCustomerSuggestions(false);
+                }}
+                onChange={e => {
+                  setCustomerName(e.target.value);
+                  setShowCustomerSuggestions(true);
+                }}
               />
+              {matchingCreditCustomers.length > 0 && (
+                <div className="credit-customer-suggestions" id="credit-customer-suggestions" role="listbox">
+                  {matchingCreditCustomers.map(customer => (
+                    <button
+                      type="button"
+                      className="credit-customer-suggestion"
+                      key={customer.id}
+                      role="option"
+                      aria-selected="false"
+                      onMouseDown={event => event.preventDefault()}
+                      onClick={() => selectCreditCustomer(customer)}
+                    >
+                      <span>
+                        <strong>{customer.customer_name}</strong>
+                        {customer.customer_phone && <small>{customer.customer_phone}</small>}
+                      </span>
+                      <span className="credit-customer-suggestion-due">Due {money(customer.balance_due)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="input-group">
               <Phone size={14} className="input-icon" />
@@ -523,21 +610,27 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
                 <div className="payment-buttons">
                   <button
                     className={`pay-btn ${paymentMethod === 'cash' ? 'active' : ''}`}
-                    onClick={() => setPaymentMethod('cash')}
+                    onClick={() => choosePaymentMethod('cash')}
                   >
                     <Banknote size={16} /> Cash
                   </button>
                   <button
                     className={`pay-btn ${paymentMethod === 'upi' ? 'active' : ''}`}
-                    onClick={() => setPaymentMethod('upi')}
+                    onClick={() => choosePaymentMethod('upi')}
                   >
                     <Smartphone size={16} /> UPI / QR
                   </button>
                   <button
                     className={`pay-btn ${paymentMethod === 'card' ? 'active' : ''}`}
-                    onClick={() => setPaymentMethod('card')}
+                    onClick={() => choosePaymentMethod('card')}
                   >
                     <CreditCard size={16} /> Card
+                  </button>
+                  <button
+                    className={`pay-btn ${paymentMethod === 'credit' ? 'active' : ''}`}
+                    onClick={() => choosePaymentMethod('credit')}
+                  >
+                    <CircleDollarSign size={16} /> Credit
                   </button>
                 </div>
               </div>
@@ -579,6 +672,17 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
                       <strong className="change-amount">{money(changeAmount)}</strong>
                     </div>
                   )}
+                  {tenderedNum < totalAmount && (
+                    <div className="credit-balance-preview">
+                      Balance due: <strong>{money(totalAmount - tenderedNum)}</strong>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {paymentMethod === 'credit' && (
+                <div className="credit-balance-preview">
+                  <CircleDollarSign size={16} /> Full amount due: <strong>{money(totalAmount)}</strong>
                 </div>
               )}
 

@@ -240,6 +240,18 @@ export default function ReceiptModal({ isOpen, onClose, sale, branch }) {
                 </div>
               </>
             )}
+            {sale.payment_method === 'credit' && (
+              <>
+                <div className="info-row">
+                  <span>Paid at Counter:</span>
+                  <span>{money(Math.min(Number(sale.total_amount || 0), Number(sale.tendered_amount || 0)))}</span>
+                </div>
+                <div className="info-row credit-receipt-balance">
+                  <strong>Balance Due:</strong>
+                  <strong>{money(sale.balance_due ?? Math.max(0, Number(sale.total_amount || 0) - Number(sale.tendered_amount || 0)))}</strong>
+                </div>
+              </>
+            )}
           </div>
 
           {/* UPI QR Code Section - Shown only for UPI payments */}

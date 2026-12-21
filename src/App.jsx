@@ -9,6 +9,7 @@ import InventoryManager from './components/InventoryManager.jsx';
 import BranchManager from './components/BranchManager.jsx';
 import MembershipManagement from './components/MembershipManagement.jsx';
 import BranchMembership from './components/BranchMembership.jsx';
+import CreditManagement from './components/CreditManagement.jsx';
 import SupabaseSetupModal from './components/SupabaseSetupModal.jsx';
 import Login from './components/Login.jsx';
 import ForgotPassword from './components/ForgotPassword.jsx';
@@ -29,6 +30,34 @@ export default function App() {
 
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    function handleEscape(event) {
+      if (event.key !== 'Escape') return;
+
+      const openModals = document.querySelectorAll('.modal-backdrop');
+      const topModal = openModals[openModals.length - 1];
+      if (topModal) {
+        const closeButton = topModal.querySelector(
+          'button[aria-label="Close"]:not(:disabled), .modal-header button.icon-btn:not(:disabled), .receipt-actions-top button.icon-btn:not(:disabled)'
+        );
+        if (closeButton) {
+          event.preventDefault();
+          closeButton.click();
+        }
+        return;
+      }
+
+      const mobileMenuCloseButton = document.querySelector('button[aria-label="Close menu"]');
+      if (mobileMenuCloseButton) {
+        event.preventDefault();
+        mobileMenuCloseButton.click();
+      }
+    }
+
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, []);
 
   // 1. Initial health check & branch loader
   useEffect(() => {
@@ -267,6 +296,10 @@ export default function App() {
                 onSelectBranch={setActiveBranch}
               />
             }
+          />
+          <Route
+            path="/credit"
+            element={<CreditManagement profile={profile} branches={branches} branch={activeBranch} />}
           />
           <Route
             path="/admin"

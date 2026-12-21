@@ -59,8 +59,9 @@ The application is fully wired to Supabase:
 2. For a new database, run `supabase/schema.sql`. If the database is already in use, run `supabase/branch_access.sql` instead; it applies the access rules without resetting inventory.
 3. Run `supabase/branch_product_prices.sql` after the main schema or branch access migration to create branch-specific prices and update checkout pricing.
 4. Run `supabase/admin_login_email.sql` to let the login and password reset screens load the active Admin email from Supabase Auth.
-5. Run `supabase/membership_plans.sql` after the main schema to create membership plans and customer/delivery tables, seed the five initial plans without duplicates, and install their RLS policies and RPCs.
-6. Paste each required SQL file and click **RUN**. The app's **Supabase SQL Setup** button can copy the membership migration.
+5. Run `supabase/credit_management.sql` to create credit collection history and the secure payment-recording RPC.
+6. Run `supabase/membership_plans.sql` after the main schema to create membership plans and customer/delivery tables, seed the five initial plans without duplicates, and install their RLS policies and RPCs.
+7. Paste each required SQL file and click **RUN**. The app's **Supabase SQL Setup** button can copy the membership migration.
 
 ### Assign owner and branch staff
 

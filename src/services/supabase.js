@@ -30,6 +30,7 @@ const LS_PRODUCTS = 'magicmeat_products';
 const LS_BRANCH_PRODUCT_PRICES = 'magicmeat_branch_product_prices';
 const LS_INVENTORY = 'magicmeat_inventory';
 const LS_SALES = 'magicmeat_sales';
+const LS_CREDIT_PAYMENTS = 'magicmeat_credit_payments';
 const LS_STOCK_MOVEMENTS = 'magicmeat_stock_movements';
 
 function normalizeBranchNames(branches) {
@@ -314,6 +315,238 @@ export async function fetchAllSales({ branchId } = {}) {
   };
 }
 
+function formatCreditBill(sale) {
+  const totalAmount = Number(sale.total_amount || 0);
+  const paidAtSale = Math.min(totalAmount, Math.max(0, Number(sale.tendered_amount || 0)));
+  const payments = sale.credit_payments || [];
+  const paidLater = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const isCreditBill = sale.payment_method === 'credit';
+  return {
+    ...sale,
+    branch_name: sale.branches?.name || sale.branches?.code || sale.branch_name || 'Branch',
+    invoice_code: sale.invoice_code || `MM-${new Date(sale.created_at).toISOString().slice(0, 10).replace(/-/g, '')}-${String(sale.invoice_no).padStart(4, '0')}`,
+    items: sale.sale_items || sale.items || [],
+    credit_payments: payments,
+    is_credit_bill: isCreditBill,
+    paid_at_sale: paidAtSale,
+    paid_later: paidLater,
+    paid_amount: Math.min(totalAmount, paidAtSale + paidLater),
+    balance_due: Math.max(0, totalAmount - paidAtSale - paidLater)
+  };
+}
+
+export async function fetchCreditHistory({ branchId } = {}) {
+  const health = await checkSupabaseHealth();
+  if (health.tablesExist && supabase) {
+    let query = supabase
+      .from('sales')
+      .select('*, branches(name, code), sale_items(*), credit_payments(*)')
+      .order('created_at', { ascending: false });
+    if (branchId) query = query.eq('branch_id', branchId);
+    const { data, error } = await query;
+    if (!error) {
+      return {
+        data: (data || []).map(formatCreditBill).filter(sale => sale.is_credit_bill),
+        source: 'supabase'
+      };
+    }
+    if (!canUseLocalData(health)) return { data: [], source: 'supabase', error: error.message };
+  }
+  if (!canUseLocalData(health)) return { data: [], source: 'supabase', error: health.message };
+
+  const sales = getLocal(LS_SALES, INITIAL_SALES);
+  const payments = getLocal(LS_CREDIT_PAYMENTS, []);
+  const history = sales
+    .filter(sale => !branchId || sale.branch_id === branchId)
+    .map(sale => formatCreditBill({
+      ...sale,
+      credit_payments: payments.filter(payment => payment.sale_id === sale.id)
+    }))
+    .filter(sale => sale.is_credit_bill);
+  return { data: history, source: 'local' };
+}
+
+export async function fetchCreditCustomers({ branchId } = {}) {
+  const result = await fetchCreditHistory({ branchId });
+  if (result.error) return { data: [], source: result.source, error: result.error };
+
+  const customers = new Map();
+  for (const bill of result.data || []) {
+    const name = String(bill.customer_name || '').trim();
+    if (!name || name === 'Walk-in Customer') continue;
+    const phone = String(bill.customer_phone || '').trim();
+    const phoneKey = phone.replace(/[^0-9]/g, '');
+    const key = phoneKey
+      ? `phone:${phoneKey}`
+      : `name:${bill.branch_id || ''}:${name.toLocaleLowerCase()}`;
+    const customer = customers.get(key) || {
+      id: key,
+      customer_name: name,
+      customer_phone: phone,
+      branch_id: bill.branch_id,
+      branch_name: bill.branch_name,
+      branches: new Set(),
+      total_amount: 0,
+      paid_amount: 0,
+      balance_due: 0,
+      bill_count: 0,
+      open_bill_count: 0,
+      latest_at: bill.created_at,
+      bills: []
+    };
+    customer.total_amount += Number(bill.total_amount || 0);
+    customer.paid_amount += Number(bill.paid_amount || 0);
+    customer.balance_due += Number(bill.balance_due || 0);
+    customer.bill_count += 1;
+    customer.open_bill_count += bill.balance_due > 0 ? 1 : 0;
+    customer.branches.add(bill.branch_id);
+    customer.bills.push(bill);
+    if (new Date(bill.created_at) > new Date(customer.latest_at)) customer.latest_at = bill.created_at;
+    if (!customer.customer_phone && phone) customer.customer_phone = phone;
+    customers.set(key, customer);
+  }
+
+  return {
+    data: Array.from(customers.values())
+      .map(customer => ({ ...customer, branches: Array.from(customer.branches) }))
+      .sort((a, b) => b.balance_due - a.balance_due || a.customer_name.localeCompare(b.customer_name)),
+    source: result.source
+  };
+}
+
+export async function recordCreditPayment({ saleId, amount, paymentMethod, notes = '' }) {
+  const numericAmount = Number(amount);
+  if (!saleId || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+    return { success: false, error: 'Enter a payment amount greater than zero.' };
+  }
+  if (!['cash', 'upi', 'card'].includes(paymentMethod)) {
+    return { success: false, error: 'Choose cash, UPI, or card for this payment.' };
+  }
+
+  const health = await checkSupabaseHealth();
+  if (health.tablesExist && supabase) {
+    const { data, error } = await supabase.rpc('record_credit_payment', {
+      p_sale_id: saleId,
+      p_amount: numericAmount,
+      p_payment_method: paymentMethod,
+      p_notes: notes.trim() || null
+    });
+    if (error) return { success: false, error: error.message };
+    if (!data?.success) return { success: false, error: data?.error || 'Could not record this credit payment.' };
+    return { success: true, data, source: 'supabase' };
+  }
+
+  if (!localFallbackAllowed(health)) return cloudWriteFailure(health);
+  const sales = getLocal(LS_SALES, INITIAL_SALES);
+  const sale = sales.find(record => record.id === saleId);
+  if (!sale) return { success: false, error: 'Credit bill was not found.' };
+  const payments = getLocal(LS_CREDIT_PAYMENTS, []);
+  const current = formatCreditBill({
+    ...sale,
+    credit_payments: payments.filter(payment => payment.sale_id === saleId)
+  });
+  if (numericAmount > current.balance_due) {
+    return { success: false, error: `Payment cannot exceed the remaining balance of ${current.balance_due}.` };
+  }
+
+  const payment = {
+    id: `local-credit-${Date.now()}`,
+    sale_id: saleId,
+    branch_id: sale.branch_id,
+    amount: Math.round(numericAmount * 100) / 100,
+    payment_method: paymentMethod,
+    notes: notes.trim(),
+    created_at: new Date().toISOString()
+  };
+  if (!setLocal(LS_CREDIT_PAYMENTS, [payment, ...payments])) {
+    return { success: false, error: 'Could not save this payment in this browser.' };
+  }
+  return {
+    success: true,
+    data: { balance_due: Math.max(0, current.balance_due - payment.amount) },
+    source: 'local'
+  };
+}
+
+export async function recordCustomerCreditPayment({
+  customerName,
+  customerPhone,
+  branchId = null,
+  amount,
+  paymentMethod,
+  notes = ''
+}) {
+  const numericAmount = Number(amount);
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    return { success: false, error: 'Enter a payment amount greater than zero.' };
+  }
+  if (!['cash', 'upi', 'card'].includes(paymentMethod)) {
+    return { success: false, error: 'Choose cash, UPI, or card for this payment.' };
+  }
+
+  const health = await checkSupabaseHealth();
+  if (health.tablesExist && supabase) {
+    const { data, error } = await supabase.rpc('record_customer_credit_payment', {
+      p_customer_name: String(customerName || '').trim(),
+      p_customer_phone: String(customerPhone || '').trim() || null,
+      p_branch_id: branchId,
+      p_amount: numericAmount,
+      p_payment_method: paymentMethod,
+      p_notes: String(notes || '').trim() || null
+    });
+    if (error) return { success: false, error: error.message };
+    if (!data?.success) return { success: false, error: data?.error || 'Could not record this customer payment.' };
+    return { success: true, data, source: 'supabase' };
+  }
+
+  if (!localFallbackAllowed(health)) return cloudWriteFailure(health);
+  const phoneKey = String(customerPhone || '').replace(/[^0-9]/g, '');
+  const sales = getLocal(LS_SALES, INITIAL_SALES)
+    .filter(sale => sale.payment_method === 'credit' && (!branchId || sale.branch_id === branchId))
+    .filter(sale => phoneKey
+      ? String(sale.customer_phone || '').replace(/[^0-9]/g, '') === phoneKey
+      : String(sale.customer_name || '').trim().toLocaleLowerCase() === String(customerName || '').trim().toLocaleLowerCase())
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const payments = getLocal(LS_CREDIT_PAYMENTS, []);
+  const allocations = [];
+  let amountLeft = Math.round(numericAmount * 100) / 100;
+  const customerDue = sales.reduce((sum, sale) => sum + formatCreditBill({
+    ...sale,
+    credit_payments: payments.filter(payment => payment.sale_id === sale.id)
+  }).balance_due, 0);
+  if (amountLeft > customerDue) {
+    return { success: false, error: `Payment cannot exceed the customer's outstanding balance of ${customerDue.toFixed(2)}.` };
+  }
+
+  for (const sale of sales) {
+    if (amountLeft <= 0) break;
+    const balanceDue = formatCreditBill({
+      ...sale,
+      credit_payments: payments.filter(payment => payment.sale_id === sale.id)
+    }).balance_due;
+    const amountForSale = Math.min(balanceDue, amountLeft);
+    if (amountForSale <= 0) continue;
+    allocations.push({
+      id: `local-credit-${Date.now()}-${allocations.length}`,
+      sale_id: sale.id,
+      branch_id: sale.branch_id,
+      amount: Math.round(amountForSale * 100) / 100,
+      payment_method: paymentMethod,
+      notes: String(notes || '').trim(),
+      created_at: new Date().toISOString()
+    });
+    amountLeft -= amountForSale;
+  }
+  if (!setLocal(LS_CREDIT_PAYMENTS, [...allocations, ...payments])) {
+    return { success: false, error: 'Could not save this payment in this browser.' };
+  }
+  return {
+    success: true,
+    data: { amount_paid: Math.round(numericAmount * 100) / 100, amount_remaining: Math.max(0, customerDue - numericAmount), allocations },
+    source: 'local'
+  };
+}
+
 export async function fetchStockMovements({ branchId } = {}) {
   const health = await checkSupabaseHealth();
   if (health.tablesExist && supabase) {
@@ -414,7 +647,8 @@ export async function processSale({
     (acc, it) => acc + (it.grams / 1000) * Number(it.price_per_kg),
     0
   );
-  const tendered = Number(tenderedAmount) || totalAmount;
+  const tenderedValue = Number(tenderedAmount);
+  const tendered = Number.isFinite(tenderedValue) ? Math.max(0, tenderedValue) : totalAmount;
   const change = Math.max(0, tendered - totalAmount);
 
   const newSale = {
@@ -431,6 +665,7 @@ export async function processSale({
     total_amount: totalAmount,
     tendered_amount: tendered,
     change_amount: change,
+    balance_due: Math.max(0, totalAmount - Math.min(totalAmount, tendered)),
     status: 'completed',
     created_at: new Date().toISOString(),
     items: items.map(it => ({

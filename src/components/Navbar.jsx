@@ -11,6 +11,7 @@ import {
   BadgePercent,
   Users,
   Settings as SettingsIcon,
+  CircleDollarSign,
   Menu,
   X
 } from 'lucide-react';
@@ -102,6 +103,15 @@ export default function Navbar({
                 <Users size={16} />
                 <span>Membership Management</span>
               </NavLink>
+
+              <NavLink
+                to="/credit"
+                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+                onClick={closeMobileMenu}
+              >
+                <CircleDollarSign size={16} />
+                <span>Credit Management</span>
+              </NavLink>
             </>
           )}
 
@@ -159,6 +169,15 @@ export default function Navbar({
               >
                 <BadgePercent size={16} />
                 <span>Membership Management</span>
+              </NavLink>
+
+              <NavLink
+                to="/credit"
+                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+                onClick={closeMobileMenu}
+              >
+                <CircleDollarSign size={16} />
+                <span>Credit Management</span>
               </NavLink>
 
               <NavLink
