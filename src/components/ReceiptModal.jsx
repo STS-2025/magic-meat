@@ -66,7 +66,34 @@ export default function ReceiptModal({ isOpen, onClose, sale, branch }) {
   if (!isOpen || !sale) return null;
 
   const handlePrint = () => {
+    const receipt = document.getElementById('printable-receipt');
+    if (!receipt) return;
+
+    const measuredStyles = ['width', 'maxWidth', 'boxSizing', 'padding', 'fontSize', 'lineHeight'];
+    const previousStyles = Object.fromEntries(
+      measuredStyles.map(property => [property, receipt.style[property]])
+    );
+    receipt.style.width = '80mm';
+    receipt.style.maxWidth = 'none';
+    receipt.style.boxSizing = 'border-box';
+    receipt.style.padding = '3mm';
+    receipt.style.fontSize = '9pt';
+    receipt.style.lineHeight = '1.25';
+
+    const pageHeightMm = Math.ceil((receipt.scrollHeight * 25.4) / 96 + 6);
+    Object.entries(previousStyles).forEach(([property, value]) => {
+      receipt.style[property] = value;
+    });
+
+    const previousPageStyle = document.getElementById('thermal-receipt-page-size');
+    previousPageStyle?.remove();
+    const pageStyle = document.createElement('style');
+    pageStyle.id = 'thermal-receipt-page-size';
+    pageStyle.textContent = `@page { size: 80mm ${pageHeightMm}mm; margin: 0; }`;
+    document.head.appendChild(pageStyle);
+
     window.print();
+    pageStyle.remove();
   };
 
   const money = n => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(n || 0));

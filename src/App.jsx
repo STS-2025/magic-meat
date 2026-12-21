@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { supabase, isConfigured, checkSupabaseHealth, fetchBranches } from './services/supabase.js';
 import Navbar from './components/Navbar.jsx';
 import Billing, { resetBillingDraftCache } from './components/Billing.jsx';
@@ -11,6 +11,8 @@ import MembershipManagement from './components/MembershipManagement.jsx';
 import BranchMembership from './components/BranchMembership.jsx';
 import SupabaseSetupModal from './components/SupabaseSetupModal.jsx';
 import Login from './components/Login.jsx';
+import ForgotPassword from './components/ForgotPassword.jsx';
+import PasswordReset from './components/PasswordReset.jsx';
 import Settings from './components/Settings.jsx';
 import { useToast } from './components/ToastProvider.jsx';
 
@@ -26,6 +28,7 @@ export default function App() {
   const [setupModalOpen, setSetupModalOpen] = useState(false);
 
   const navigate = useNavigate();
+  const location = useLocation();
 
   // 1. Initial health check & branch loader
   useEffect(() => {
@@ -170,6 +173,14 @@ export default function App() {
     if (res.data) {
       setBranches(res.data);
     }
+  }
+
+  if (location.pathname === '/forgot-password') {
+    return <ForgotPassword />;
+  }
+
+  if (location.pathname === '/reset-password') {
+    return <PasswordReset />;
   }
 
   if (loading) {

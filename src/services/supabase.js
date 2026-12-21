@@ -27,6 +27,7 @@ export const supabase = isConfigured
 // Local storage keys for resilient offline / demo mode
 const LS_BRANCHES = 'magicmeat_branches';
 const LS_PRODUCTS = 'magicmeat_products';
+const LS_BRANCH_PRODUCT_PRICES = 'magicmeat_branch_product_prices';
 const LS_INVENTORY = 'magicmeat_inventory';
 const LS_SALES = 'magicmeat_sales';
 const LS_STOCK_MOVEMENTS = 'magicmeat_stock_movements';
@@ -194,6 +195,23 @@ export async function fetchLoginBranches() {
   return fetchBranches();
 }
 
+export async function fetchAdminLoginEmail() {
+  if (!isConfigured || !supabase) {
+    return { email: '', error: 'Supabase is not configured.' };
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('get_admin_login_email');
+    if (error) return { email: '', error: error.message };
+    return { email: typeof data === 'string' ? data.trim() : '', error: '' };
+  } catch (error) {
+    return {
+      email: '',
+      error: error instanceof Error ? error.message : 'Could not load the Admin email.'
+    };
+  }
+}
+
 export async function fetchProducts(branchId) {
   const health = await checkSupabaseHealth();
   if (health.tablesExist && supabase) {
@@ -206,15 +224,34 @@ export async function fetchProducts(branchId) {
     }
     const { data, error } = await query;
     if (!error && data) {
+      let products = data;
+      if (branchId) {
+        const { data: branchPrices, error: priceError } = await supabase
+          .from('branch_product_prices')
+          .select('product_id, price_per_kg')
+          .eq('branch_id', branchId);
+        if (priceError) {
+          return { data, source: 'supabase', error: priceError.message };
+        }
+        const pricesByProduct = new Map((branchPrices || []).map(row => [row.product_id, Number(row.price_per_kg)]));
+        products = data.map(product => pricesByProduct.has(product.id)
+          ? { ...product, price_per_kg: pricesByProduct.get(product.id) }
+          : product);
+      }
       if (!branchId) setLocal(LS_PRODUCTS, data);
-      return { data, source: 'supabase' };
+      return { data: products, source: 'supabase' };
     }
     if (!canUseLocalData(health)) return { data: [], source: 'supabase', error: error.message };
   }
   if (!canUseLocalData(health)) return { data: [], source: 'supabase', error: health.message };
   const products = getLocal(LS_PRODUCTS, INITIAL_PRODUCTS);
+  const branchPrices = getLocal(LS_BRANCH_PRODUCT_PRICES, {});
+  const branchOverrides = branchId ? branchPrices[branchId] || {} : {};
   return {
-    data: branchId ? products.filter(product => !product.branch_id || product.branch_id === branchId) : products,
+    data: (branchId ? products.filter(product => !product.branch_id || product.branch_id === branchId) : products)
+      .map(product => branchOverrides[product.id] === undefined
+        ? product
+        : { ...product, price_per_kg: Number(branchOverrides[product.id]) }),
     source: 'local'
   };
 }
@@ -518,17 +555,19 @@ export async function createProductRecord(product) {
   return { success: true, data: newProd, source: 'local' };
 }
 
-export async function updateProductPriceRecord(productId, newPrice) {
+export async function updateProductPriceRecord(productId, newPrice, branchId) {
+  if (!branchId) return { success: false, error: 'Select a branch before updating its product price.' };
   const health = await checkSupabaseHealth();
   if (health.tablesExist && supabase) {
     const { data, error } = await supabase
-      .from('products')
-      .update({ price_per_kg: Number(newPrice) })
-      .eq('id', productId)
-      .select('id')
-      .single();
-    if (!error && data) return { success: true, source: 'supabase' };
-    if (!error) return cloudWriteFailure(health, 'Product was not found; price was not saved.');
+      .from('branch_product_prices')
+      .upsert({
+        branch_id: branchId,
+        product_id: productId,
+        price_per_kg: Number(newPrice),
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'branch_id,product_id' });
+    if (!error) return { success: true, source: 'supabase' };
     return cloudWriteFailure(health, error.message);
   }
 
@@ -536,11 +575,12 @@ export async function updateProductPriceRecord(productId, newPrice) {
     return cloudWriteFailure(health);
   }
 
-  const products = getLocal(LS_PRODUCTS, INITIAL_PRODUCTS);
-  const updated = products.map(p =>
-    p.id === productId ? { ...p, price_per_kg: Number(newPrice) } : p
-  );
-  if (!setLocal(LS_PRODUCTS, updated)) {
+  const branchPrices = getLocal(LS_BRANCH_PRODUCT_PRICES, {});
+  const updated = {
+    ...branchPrices,
+    [branchId]: { ...(branchPrices[branchId] || {}), [productId]: Number(newPrice) }
+  };
+  if (!setLocal(LS_BRANCH_PRODUCT_PRICES, updated)) {
     return { success: false, error: 'Could not save price in this browser.', source: 'local' };
   }
   return { success: true, source: 'local' };

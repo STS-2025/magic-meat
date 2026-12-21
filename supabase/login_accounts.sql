@@ -1,10 +1,10 @@
 -- Run after creating the three confirmed branch users in Supabase Authentication.
--- The Admin email below must match the confirmed admin@gmail.com Auth user.
+-- The Admin email below must match the confirmed deltasklab@gmail.com Auth user.
 
 insert into public.profiles (id, full_name, role, branch_id, is_active)
 select u.id, 'Magic Meat Admin', 'owner', null, true
 from auth.users u
-where u.email = 'admin@gmail.com'
+where u.email = 'deltasklab@gmail.com'
 on conflict (id) do update
 set full_name = excluded.full_name,
     role = excluded.role,

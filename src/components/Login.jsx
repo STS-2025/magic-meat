@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Lock, ArrowRight, Store, Eye, EyeOff } from 'lucide-react';
-import { supabase, isConfigured, fetchLoginBranches } from '../services/supabase.js';
+import { Lock, ArrowRight, Store, Eye, EyeOff, Mail } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { supabase, isConfigured, fetchAdminLoginEmail, fetchLoginBranches } from '../services/supabase.js';
 import { useToast } from './ToastProvider.jsx';
-
-const ADMIN_ACCOUNT = 'admin@gmail.com';
 
 export default function Login({ authNotice, onLogout }) {
   const toast = useToast();
@@ -56,9 +55,17 @@ export default function Login({ authNotice, onLogout }) {
     }
 
     try {
-      let email = ADMIN_ACCOUNT;
-
-      if (account !== 'admin') {
+      let email = '';
+      if (account === 'admin') {
+        const result = await fetchAdminLoginEmail();
+        if (!result.email) {
+          const msg = 'The Admin account is unavailable. Please contact the administrator.';
+          setError(msg);
+          toast(msg, 'error');
+          return;
+        }
+        email = result.email;
+      } else {
         const { data, error: branchError } = await supabase.rpc('get_branch_login_email', {
           p_branch_code: account
         });
@@ -111,7 +118,6 @@ export default function Login({ authNotice, onLogout }) {
       setLoading(false);
     }
   }
-
 
   return (
     <div className="auth-wrapper">
@@ -177,6 +183,13 @@ export default function Login({ authNotice, onLogout }) {
             <ArrowRight size={16} />
           </button>
         </form>
+
+        {account === 'admin' && (
+          <Link className="auth-forgot-password" to="/forgot-password">
+            <Mail size={15} /> Forgot password?
+          </Link>
+        )}
+        {error && <p className="auth-alert error-alert" role="alert">{error}</p>}
 
         <p className="auth-tagline">Each account only opens its assigned branch. Ask the owner to set up your password.</p>
       </div>

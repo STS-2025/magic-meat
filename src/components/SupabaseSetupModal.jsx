@@ -174,7 +174,7 @@ export default function SupabaseSetupModal({ isOpen, onClose }) {
                 <div className="step-content">
                   <strong>Step 3: Set up the Admin account</strong>
                   <p>
-                    Create or use the confirmed `admin@gmail.com` user for Admin. Set its password to the owner's Admin password. Branch manager accounts are created from the Outlets form after the Edge Function below is deployed.
+                    Update the existing Admin Auth user's email to `deltasklab@gmail.com` and confirm the change if prompted. Keep the existing user so its owner profile remains linked. Set its password to the owner's Admin password. Branch manager accounts are created from the Outlets form after the Edge Function below is deployed.
                   </p>
                   <a
                     href={`https://supabase.com/dashboard/project/${projectRef}/auth/users`}

@@ -20,6 +20,45 @@ import { fetchAllSales, fetchProducts, fetchBranchStock, fetchStockMovements } f
 import ReceiptModal from './ReceiptModal.jsx';
 import { useToast } from './ToastProvider.jsx';
 
+function startOfLocalDay(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function parseLocalDateInput(value) {
+  if (!value) return null;
+  const [year, month, day] = value.split('-').map(Number);
+  if (!year || !month || !day) return null;
+  return new Date(year, month - 1, day);
+}
+
+function getDateBounds(range, fromDate, toDate, now = new Date()) {
+  if (range === 'all') return { start: null, end: null, ready: true, valid: true };
+  if (range === 'today') {
+    return { start: startOfLocalDay(now), end: startOfLocalDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)), ready: true, valid: true };
+  }
+  if (range === 'yesterday') {
+    const end = startOfLocalDay(now);
+    return { start: new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1), end, ready: true, valid: true };
+  }
+  if (range === '7d') {
+    const start = new Date(now);
+    start.setDate(start.getDate() - 7);
+    return { start, end: null, ready: true, valid: true };
+  }
+  if (range === 'month') {
+    return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: null, ready: true, valid: true };
+  }
+  if (range === 'custom') {
+    const start = parseLocalDateInput(fromDate);
+    const inclusiveEnd = parseLocalDateInput(toDate);
+    if (!start || !inclusiveEnd) return { start: null, end: null, ready: false, valid: false };
+    if (start > inclusiveEnd) return { start, end: null, ready: true, valid: false };
+    const end = new Date(inclusiveEnd.getFullYear(), inclusiveEnd.getMonth(), inclusiveEnd.getDate() + 1);
+    return { start, end, ready: true, valid: true };
+  }
+  return { start: null, end: null, ready: true, valid: true };
+}
+
 export default function AdminDashboard({ branches, profile, branch }) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -29,6 +68,8 @@ export default function AdminDashboard({ branches, profile, branch }) {
   const [branchStock, setBranchStock] = useState({});
   const [stockMovements, setStockMovements] = useState([]);
   const [dateRange, setDateRange] = useState('today');
+  const [customFromDate, setCustomFromDate] = useState('');
+  const [customToDate, setCustomToDate] = useState('');
   const [selectedBranchFilter, setSelectedBranchFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -40,6 +81,10 @@ export default function AdminDashboard({ branches, profile, branch }) {
   const INVOICES_PER_PAGE = 20;
 
   const money = n => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(n || 0));
+  const dateBounds = getDateBounds(dateRange, customFromDate, customToDate);
+  const dateRangeLabel = dateRange === 'custom'
+    ? (customFromDate && customToDate ? `${customFromDate} to ${customToDate}` : 'Custom Range')
+    : ({ today: 'Today', yesterday: 'Yesterday', '7d': 'Last 7 Days', month: 'This Month', all: 'All Time' }[dateRange] || dateRange);
 
   useEffect(() => {
     loadData(true);
@@ -90,53 +135,28 @@ export default function AdminDashboard({ branches, profile, branch }) {
 
   // Filter sales based on date range and branch
   const filteredSales = useMemo(() => {
-    const now = new Date();
-    let cutoff = new Date(0);
-
-    if (dateRange === 'today') {
-      cutoff = new Date();
-      cutoff.setHours(0, 0, 0, 0);
-    } else if (dateRange === 'yesterday') {
-      cutoff = new Date();
-      cutoff.setDate(cutoff.getDate() - 1);
-      cutoff.setHours(0, 0, 0, 0);
-    } else if (dateRange === '7d') {
-      cutoff = new Date();
-      cutoff.setDate(cutoff.getDate() - 7);
-    } else if (dateRange === 'month') {
-      cutoff = new Date(now.getFullYear(), now.getMonth(), 1);
-    }
+    const bounds = getDateBounds(dateRange, customFromDate, customToDate);
+    if (!bounds.ready || !bounds.valid) return [];
 
     return sales
       .filter(s => {
       const saleDate = new Date(s.created_at);
-      const matchesDate = dateRange === 'yesterday'
-        ? saleDate >= cutoff && saleDate < new Date(now.getFullYear(), now.getMonth(), now.getDate())
-        : saleDate >= cutoff;
+      const matchesDate = (!bounds.start || saleDate >= bounds.start) && (!bounds.end || saleDate < bounds.end);
       const matchesBranch = !isOwner || selectedBranchFilter === 'all' || s.branch_id === selectedBranchFilter;
       return matchesDate && matchesBranch;
       })
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  }, [sales, dateRange, selectedBranchFilter, isOwner]);
+  }, [sales, dateRange, customFromDate, customToDate, selectedBranchFilter, isOwner]);
 
   const filteredStockMovements = useMemo(() => {
-    const now = new Date();
-    let cutoff = new Date(0);
-    if (dateRange === 'today') cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    else if (dateRange === 'yesterday') {
-      cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      return stockMovements.filter(m => {
-        const date = new Date(m.created_at);
-        return date >= cutoff && date < end && (!isOwner || selectedBranchFilter === 'all' || m.branch_id === selectedBranchFilter);
-      });
-    } else if (dateRange === '7d') cutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    else if (dateRange === 'month') cutoff = new Date(now.getFullYear(), now.getMonth(), 1);
+    const bounds = getDateBounds(dateRange, customFromDate, customToDate);
+    if (!bounds.ready || !bounds.valid) return [];
     return stockMovements.filter(m =>
-      new Date(m.created_at) >= cutoff &&
+      (!bounds.start || new Date(m.created_at) >= bounds.start) &&
+      (!bounds.end || new Date(m.created_at) < bounds.end) &&
       (!isOwner || selectedBranchFilter === 'all' || m.branch_id === selectedBranchFilter)
     );
-  }, [stockMovements, dateRange, selectedBranchFilter, isOwner]);
+  }, [stockMovements, dateRange, customFromDate, customToDate, selectedBranchFilter, isOwner]);
 
   const stockInGrams = filteredStockMovements.filter(m => Number(m.qty_grams) > 0)
     .reduce((sum, m) => sum + Number(m.qty_grams), 0);
@@ -149,7 +169,7 @@ export default function AdminDashboard({ branches, profile, branch }) {
 
   useEffect(() => {
     setInvoicePage(1);
-  }, [dateRange, selectedBranchFilter, branch?.id]);
+  }, [dateRange, customFromDate, customToDate, selectedBranchFilter, branch?.id]);
 
   useEffect(() => {
     setInvoicePage(currentPage => Math.min(currentPage, invoicePageCount));
@@ -239,7 +259,10 @@ export default function AdminDashboard({ branches, profile, branch }) {
     const encodedUri = URL.createObjectURL(new Blob([csvContent], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `magic_meat_sales_${dateRange}.csv`);
+    const fileRange = dateRange === 'custom'
+      ? `custom_${customFromDate || 'start'}_to_${customToDate || 'end'}`
+      : dateRange;
+    link.setAttribute('download', `magic_meat_sales_${fileRange}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -270,9 +293,33 @@ export default function AdminDashboard({ branches, profile, branch }) {
               <option value="yesterday">Yesterday</option>
               <option value="7d">Last 7 Days</option>
               <option value="month">This Month</option>
+              <option value="custom">Custom</option>
               <option value="all">All Time</option>
             </select>
           </div>
+
+          {dateRange === 'custom' && (
+            <div className="custom-date-range">
+              <label>
+                From
+                <input
+                  type="date"
+                  value={customFromDate}
+                  onChange={event => setCustomFromDate(event.target.value)}
+                  aria-label="From date"
+                />
+              </label>
+              <label>
+                To
+                <input
+                  type="date"
+                  value={customToDate}
+                  onChange={event => setCustomToDate(event.target.value)}
+                  aria-label="To date"
+                />
+              </label>
+            </div>
+          )}
 
           {isOwner && (
             <div className="filter-group">
@@ -297,6 +344,14 @@ export default function AdminDashboard({ branches, profile, branch }) {
           
         </div>
       </div>
+
+      {dateRange === 'custom' && (!dateBounds.ready || !dateBounds.valid) && (
+        <p className="custom-date-range-message" role="status">
+          {!dateBounds.ready
+            ? 'Choose both a from date and a to date to show dashboard results.'
+            : 'The from date must be on or before the to date.'}
+        </p>
+      )}
 
       {/* KPI Cards */}
       <div className={`kpi-grid ${isOwner ? '' : 'branch-kpi-grid'}`}>
@@ -504,7 +559,7 @@ export default function AdminDashboard({ branches, profile, branch }) {
 
         {/* Payment Channels & Closing Summary */}
         <div className="admin-panel">
-          <h2 className="panel-title">{isOwner ? 'Payment Collection Breakdown' : `Branch Payment Collections (${dateRange})`}</h2>
+          <h2 className="panel-title">{isOwner ? 'Payment Collection Breakdown' : `Branch Payment Collections (${dateRangeLabel})`}</h2>
           <div className="payment-breakdown-grid">
             <div className="payment-tile">
               <span className="pay-tile-label">💵 Cash Collected</span>

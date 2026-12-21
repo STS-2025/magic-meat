@@ -1292,6 +1292,40 @@ svg {
   height: 38px;
 }
 
+.custom-date-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.custom-date-range label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.custom-date-range input {
+  width: 142px;
+  height: 38px;
+  padding: 7px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12px;
+}
+
+.custom-date-range-message {
+  margin: -8px 0 16px;
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -2058,6 +2092,40 @@ svg {
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+.auth-forgot-password {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.auth-forgot-password:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.auth-reset-message {
+  margin-top: 8px;
+  color: #065f46;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.auth-reset-form {
+  margin-top: 8px;
 }
 
 .quick-access-box {
@@ -3096,6 +3164,23 @@ svg {
     height: 14px;
   }
 
+  .dashboard-actions-bar .custom-date-range {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .dashboard-actions-bar .custom-date-range label {
+    display: grid;
+    gap: 4px;
+  }
+
+  .dashboard-actions-bar .custom-date-range input {
+    width: 100%;
+    min-width: 0;
+  }
+
   .dashboard-actions-bar .btn-secondary {
     gap: 4px;
     padding: 6px 4px;
@@ -4066,6 +4151,116 @@ svg {
   .checkout-action-btn {
     min-height: 50px;
     font-size: 13px;
+  }
+}
+
+@media print {
+  @page {
+    margin: 0;
+  }
+
+  html,
+  body {
+    width: 80mm !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  body > #root {
+    display: none !important;
+  }
+
+  #printable-receipt,
+  #printable-receipt * {
+    visibility: visible !important;
+  }
+
+  .receipt-modal-backdrop {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 80mm !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+  }
+
+  .receipt-modal-content {
+    position: static !important;
+    display: block !important;
+    width: 80mm !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+
+  .receipt-actions-top,
+  .receipt-actions-bottom,
+  .no-print {
+    display: none !important;
+  }
+
+  #printable-receipt {
+    position: static !important;
+    display: block !important;
+    width: 80mm !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 3mm !important;
+    box-sizing: border-box !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+    font-size: 9pt !important;
+    line-height: 1.25 !important;
+    overflow: visible !important;
+    page-break-inside: auto;
+    break-inside: auto;
+  }
+
+  #printable-receipt .receipt-table {
+    width: 100% !important;
+    table-layout: fixed !important;
+    font-size: 8pt !important;
+  }
+
+  #printable-receipt .receipt-table th,
+  #printable-receipt .receipt-table td {
+    overflow-wrap: anywhere;
+  }
+
+  #printable-receipt .receipt-table tr,
+  #printable-receipt .receipt-info-grid,
+  #printable-receipt .receipt-totals,
+  #printable-receipt .receipt-payment-info,
+  #printable-receipt .receipt-upi-payment,
+  #printable-receipt .receipt-footer {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  #printable-receipt .receipt-upi-qr {
+    width: 28mm !important;
+    height: 28mm !important;
   }
 }
 

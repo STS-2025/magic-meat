@@ -8,6 +8,7 @@ export default function ProductManager({ branches, activeBranch }) {
   const [products, setProducts] = useState([]);
   const [selectedBranchId, setSelectedBranchId] = useState(activeBranch?.id || '');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [newPrice, setNewPrice] = useState('');
@@ -37,12 +38,13 @@ export default function ProductManager({ branches, activeBranch }) {
     setLoading(true);
     const res = await fetchProducts(branchId);
     setProducts(res.data || []);
+    setLoadError(res.error || '');
     setLoading(false);
   }
 
   async function handlePriceSave(productId) {
     if (!newPrice || isNaN(newPrice) || Number(newPrice) <= 0) return;
-    const res = await updateProductPriceRecord(productId, Number(newPrice));
+    const res = await updateProductPriceRecord(productId, Number(newPrice), selectedBranchId);
     if (!res.success) {
       toast('Could not save product price: ' + (res.error || 'Unknown error'), 'error');
       return;
@@ -101,7 +103,7 @@ export default function ProductManager({ branches, activeBranch }) {
       <div className="admin-header-row product-header-row">
         <div className="product-heading">
           <h1 className="admin-page-title">Meat Catalogue & Daily Market Rates</h1>
-          <p className="admin-subtitle">Update chicken, mutton, and seafood rates per KG</p>
+          <p className="admin-subtitle">Set chicken, mutton, and seafood rates per KG for each branch</p>
         </div>
 
         <div className="admin-actions-bar product-actions-bar">
@@ -133,6 +135,8 @@ export default function ProductManager({ branches, activeBranch }) {
           </div>
         </div>
       </div>
+
+      {loadError && <p className="auth-alert error-alert mt-3">Could not load branch prices: {loadError}</p>}
 
       <div className="admin-panel mt-4">
         <div className="custom-table-wrap">
