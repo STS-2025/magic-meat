@@ -4,6 +4,56 @@ import { Printer, CheckCircle, X, Download, Share2 } from 'lucide-react';
 import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
 
+const measureThermalReceiptHeightMm = receipt => {
+  const measureHost = document.createElement('div');
+  Object.assign(measureHost.style, {
+    position: 'fixed',
+    top: '0',
+    left: '-10000px',
+    width: '80mm',
+    visibility: 'hidden',
+    pointerEvents: 'none',
+    overflow: 'visible'
+  });
+
+  const measureReceipt = receipt.cloneNode(true);
+  measureReceipt.removeAttribute('id');
+  Object.assign(measureReceipt.style, {
+    position: 'static',
+    display: 'block',
+    width: '80mm',
+    maxWidth: 'none',
+    margin: '0',
+    padding: '3mm',
+    boxSizing: 'border-box',
+    fontSize: '9pt',
+    lineHeight: '1.25',
+    overflow: 'visible'
+  });
+
+  measureReceipt.querySelectorAll('.receipt-table').forEach(table => {
+    Object.assign(table.style, {
+      width: '100%',
+      tableLayout: 'fixed',
+      fontSize: '8pt'
+    });
+  });
+  measureReceipt.querySelectorAll('.receipt-table th, .receipt-table td').forEach(cell => {
+    cell.style.overflowWrap = 'anywhere';
+  });
+  measureReceipt.querySelectorAll('.receipt-upi-qr').forEach(qr => {
+    qr.style.width = '28mm';
+    qr.style.height = '28mm';
+  });
+
+  measureHost.appendChild(measureReceipt);
+  document.body.appendChild(measureHost);
+  const heightPx = measureReceipt.getBoundingClientRect().height;
+  measureHost.remove();
+
+  return (heightPx * 25.4) / 96;
+};
+
 export default function ReceiptModal({ isOpen, onClose, sale, branch }) {
   const barcodeRef = useRef(null);
   const [upiQrDataUrl, setUpiQrDataUrl] = useState('');
@@ -72,21 +122,8 @@ export default function ReceiptModal({ isOpen, onClose, sale, branch }) {
     const previousTitle = document.title;
     document.title = String(sale.invoice_code || `MM-${sale.invoice_no}`);
 
-    const measuredStyles = ['width', 'maxWidth', 'boxSizing', 'padding', 'fontSize', 'lineHeight'];
-    const previousStyles = Object.fromEntries(
-      measuredStyles.map(property => [property, receipt.style[property]])
-    );
-    receipt.style.width = '80mm';
-    receipt.style.maxWidth = 'none';
-    receipt.style.boxSizing = 'border-box';
-    receipt.style.padding = '3mm';
-    receipt.style.fontSize = '9pt';
-    receipt.style.lineHeight = '1.25';
-
-    const pageHeightMm = Math.ceil((receipt.scrollHeight * 25.4) / 96 + 6);
-    Object.entries(previousStyles).forEach(([property, value]) => {
-      receipt.style[property] = value;
-    });
+    const measuredHeightMm = measureThermalReceiptHeightMm(receipt);
+    const pageHeightMm = Math.ceil((measuredHeightMm + 1) * 10) / 10;
 
     const previousPageStyle = document.getElementById('thermal-receipt-page-size');
     previousPageStyle?.remove();

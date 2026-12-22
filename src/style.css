@@ -4311,6 +4311,8 @@ svg {
     overflow: visible !important;
     page-break-inside: auto;
     break-inside: auto;
+    page-break-after: avoid !important;
+    break-after: avoid-page !important;
   }
 
   #printable-receipt .receipt-table {
@@ -4330,8 +4332,8 @@ svg {
   #printable-receipt .receipt-payment-info,
   #printable-receipt .receipt-upi-payment,
   #printable-receipt .receipt-footer {
-    page-break-inside: avoid;
-    break-inside: avoid;
+    page-break-inside: auto;
+    break-inside: auto;
   }
 
   #printable-receipt .receipt-upi-qr {
