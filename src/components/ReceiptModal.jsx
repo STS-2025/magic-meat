@@ -69,6 +69,9 @@ export default function ReceiptModal({ isOpen, onClose, sale, branch }) {
     const receipt = document.getElementById('printable-receipt');
     if (!receipt) return;
 
+    const previousTitle = document.title;
+    document.title = String(sale.invoice_code || `MM-${sale.invoice_no}`);
+
     const measuredStyles = ['width', 'maxWidth', 'boxSizing', 'padding', 'fontSize', 'lineHeight'];
     const previousStyles = Object.fromEntries(
       measuredStyles.map(property => [property, receipt.style[property]])
@@ -92,8 +95,12 @@ export default function ReceiptModal({ isOpen, onClose, sale, branch }) {
     pageStyle.textContent = `@page { size: 80mm ${pageHeightMm}mm; margin: 0; }`;
     document.head.appendChild(pageStyle);
 
-    window.print();
-    pageStyle.remove();
+    try {
+      window.print();
+    } finally {
+      document.title = previousTitle;
+      pageStyle.remove();
+    }
   };
 
   const money = n => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(n || 0));
