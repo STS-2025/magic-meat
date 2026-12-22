@@ -13,6 +13,15 @@ create table if not exists public.credit_payments (
     created_at timestamptz not null default now()
 );
 
+alter table public.credit_payments
+    add column if not exists payment_date date;
+update public.credit_payments
+set payment_date = created_at::date
+where payment_date is null;
+alter table public.credit_payments
+    alter column payment_date set default current_date,
+    alter column payment_date set not null;
+
 create index if not exists credit_payments_sale_date_idx
     on public.credit_payments(sale_id, created_at desc);
 create index if not exists credit_payments_branch_date_idx
@@ -33,11 +42,14 @@ create policy credit_payments_staff_read
 
 grant select on public.credit_payments to authenticated;
 
+drop function if exists public.record_credit_payment(uuid, numeric, text, text);
+
 create or replace function public.record_credit_payment(
     p_sale_id uuid,
     p_amount numeric,
     p_payment_method text,
-    p_notes text default null
+    p_notes text default null,
+    p_payment_date date default current_date
 )
 returns jsonb
 language plpgsql
@@ -64,6 +76,9 @@ begin
     end if;
     if p_payment_method is null or p_payment_method not in ('cash', 'upi', 'card') then
         raise exception 'Choose cash, UPI, or card for this payment.';
+    end if;
+    if p_payment_date is null then
+        raise exception 'Choose a payment date.';
     end if;
 
     select role, branch_id, full_name
@@ -96,10 +111,10 @@ begin
     end if;
 
     insert into public.credit_payments(
-        sale_id, branch_id, amount, payment_method, notes, received_by, received_by_name
+        sale_id, branch_id, amount, payment_method, notes, received_by, received_by_name, payment_date
     ) values (
         p_sale_id, sale_branch, round(p_amount, 2), p_payment_method,
-        nullif(trim(p_notes), ''), u, coalesce(cashier_name, 'Staff')
+        nullif(trim(p_notes), ''), u, coalesce(cashier_name, 'Staff'), p_payment_date
     ) returning id into payment_id;
 
     return jsonb_build_object(
@@ -110,8 +125,8 @@ begin
 end;
 $$;
 
-revoke all on function public.record_credit_payment(uuid, numeric, text, text) from public;
-grant execute on function public.record_credit_payment(uuid, numeric, text, text) to authenticated;
+revoke all on function public.record_credit_payment(uuid, numeric, text, text, date) from public;
+grant execute on function public.record_credit_payment(uuid, numeric, text, text, date) to authenticated;
 
 -- Allocate a customer-level payment to their oldest outstanding credit bills first.
 create or replace function public.record_customer_credit_payment(

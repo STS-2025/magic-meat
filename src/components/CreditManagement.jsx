@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CircleDollarSign, Clock3, CreditCard, Eye, RotateCw, Smartphone, Banknote, Search, X } from 'lucide-react';
+import { CircleDollarSign, Clock3, CreditCard, Eye, RotateCw, Smartphone, Banknote, Search, X, Users } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { fetchCreditHistory, recordCreditPayment, recordCustomerCreditPayment } from '../services/supabase.js';
 import { useToast } from './ToastProvider.jsx';
 
@@ -10,17 +11,24 @@ const money = value => new Intl.NumberFormat('en-IN', {
 
 const dateTime = value => value
   ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
-  : '—';
+  : '\u2014';
+const dateOnly = value => value
+  ? new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString('en-IN', { dateStyle: 'medium' })
+  : '\u2014';
+const todayDateInput = () => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
 
 export default function CreditManagement({ profile, branches, branch }) {
+  const [routeParams] = useSearchParams();
   const toast = useToast();
   const isOwner = profile?.role === 'owner';
   const [bills, setBills] = useState([]);
   const [branchFilter, setBranchFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('open');
-  const [section, setSection] = useState('bills');
+  const [statusFilter, setStatusFilter] = useState(() => routeParams.get('search') ? 'all' : 'open');
   const [customerFilterKey, setCustomerFilterKey] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(() => routeParams.get('search') || '');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [selectedBill, setSelectedBill] = useState(null);
@@ -30,6 +38,7 @@ export default function CreditManagement({ profile, branches, branch }) {
   const [customerPaymentNotes, setCustomerPaymentNotes] = useState('');
   const [customerSaving, setCustomerSaving] = useState(false);
   const [amount, setAmount] = useState('');
+  const [paymentDate, setPaymentDate] = useState(todayDateInput);
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -130,6 +139,7 @@ export default function CreditManagement({ profile, branches, branch }) {
   function beginPayment(bill) {
     setSelectedBill(bill);
     setAmount(String(bill.balance_due.toFixed(2)));
+    setPaymentDate(todayDateInput());
     setPaymentMethod('cash');
     setNotes('');
   }
@@ -159,7 +169,8 @@ export default function CreditManagement({ profile, branches, branch }) {
       saleId: selectedBill.id,
       amount: numericAmount,
       paymentMethod,
-      notes
+      notes,
+      paymentDate
     });
     setSaving(false);
     if (!result.success) {
@@ -263,88 +274,14 @@ export default function CreditManagement({ profile, branches, branch }) {
             type="search"
             value={searchTerm}
             onChange={event => setSearchTerm(event.target.value)}
-            placeholder={section === 'customers' ? 'Search customers, phone, or branch' : 'Search customer, phone, invoice, or branch'}
-            aria-label={section === 'customers' ? 'Search credit customers' : 'Search credit bills'}
+            placeholder="Search customer, phone, invoice, or branch"
+            aria-label="Search credit bills"
           />
           {searchTerm && <button type="button" onClick={() => setSearchTerm('')} aria-label="Clear search"><X size={15} /></button>}
         </label>
-        <div className="form-toggle-row credit-section-tabs" role="tablist" aria-label="Credit management section">
-          <button type="button" role="tab" aria-selected={section === 'bills'} className={`toggle-tab ${section === 'bills' ? 'active' : ''}`} onClick={() => setSection('bills')}>
-            Credit Bills
-          </button>
-          <button type="button" role="tab" aria-selected={section === 'customers'} className={`toggle-tab ${section === 'customers' ? 'active' : ''}`} onClick={() => setSection('customers')}>
-            Customers ({customers.length})
-          </button>
-        </div>
+        <Link to="/customers" className="btn-secondary btn-sm"><Users size={15} /> Customers</Link>
       </div>
 
-      {section === 'customers' ? (
-        <div className="admin-panel credit-history-panel">
-          <div className="credit-history-toolbar">
-            <div>
-              <h2 className="credit-customers-heading">Credit Customers</h2>
-              <p className="credit-customers-subtitle">Customer details and their combined credit balance.</p>
-            </div>
-            <span className="record-count">{visibleCustomers.length} of {customers.length} customers</span>
-          </div>
-          {loading ? (
-            <div className="empty-state"><p>Loading customer details…</p></div>
-          ) : visibleCustomers.length === 0 ? (
-            <div className="empty-state"><p>{normalizedSearch ? 'No customers match this search.' : 'No credit customers have been recorded yet.'}</p></div>
-          ) : (
-            <div className="custom-table-wrap">
-              <table className="custom-table credit-history-table credit-customers-table">
-                <thead>
-                  <tr>
-                    <th>Customer</th>
-                    {isOwner && <th>Branch</th>}
-                    <th>Credit Bills</th>
-                    <th>Total</th>
-                    <th>Paid</th>
-                    <th>Amount Due</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleCustomers.map(customer => (
-                    <tr key={customer.id}>
-                      <td>
-                        <strong>{customer.customer_name}</strong>
-                        {customer.customer_phone && <small className="credit-customer-phone">{customer.customer_phone}</small>}
-                      </td>
-                      {isOwner && <td>{customer.branch_names.join(', ') || customer.branch_name}</td>}
-                      <td>{customer.bill_count} <small className="credit-customer-phone">{customer.open_bill_count} open</small></td>
-                      <td>{money(customer.total_amount)}</td>
-                      <td>{money(customer.paid_amount)}</td>
-                      <td className={customer.balance_due > 0 ? 'credit-amount-due' : ''}>{money(customer.balance_due)}</td>
-                      <td>
-                        <div className="credit-row-actions">
-                          {customer.balance_due > 0 && (
-                            <button type="button" className="btn-primary btn-sm" onClick={() => beginCustomerPayment(customer)}>
-                              Pay amount
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="btn-outline btn-sm"
-                            onClick={() => {
-                              setCustomerFilterKey(customer.id);
-                              setStatusFilter('all');
-                              setSection('bills');
-                            }}
-                          >
-                            View bills
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      ) : (
       <div className="admin-panel credit-history-panel">
         <div className="credit-history-toolbar">
           <div className="form-toggle-row credit-status-tabs" role="tablist" aria-label="Credit bill status">
@@ -376,7 +313,7 @@ export default function CreditManagement({ profile, branches, branch }) {
         </div>
 
         {loading ? (
-          <div className="empty-state"><p>Loading credit history…</p></div>
+          <div className="empty-state"><p>Loading credit history{'\u2026'}</p></div>
         ) : visibleBills.length === 0 ? (
           <div className="empty-state"><p>{statusFilter === 'open' ? 'No outstanding credit bills.' : 'No credit bills found.'}</p></div>
         ) : (
@@ -435,7 +372,7 @@ export default function CreditManagement({ profile, branches, branch }) {
                             <strong>Paid at checkout: {money(bill.paid_at_sale)}</strong>
                             {bill.credit_payments?.length ? bill.credit_payments.map(payment => (
                               <div className="credit-payment-history-entry" key={payment.id}>
-                                <span>{dateTime(payment.created_at)}</span>
+                                <span>{dateOnly(payment.payment_date || payment.created_at)}</span>
                                 <span>{payment.payment_method}</span>
                                 {payment.notes && <span>{payment.notes}</span>}
                                 <strong>{money(payment.amount)}</strong>
@@ -452,7 +389,7 @@ export default function CreditManagement({ profile, branches, branch }) {
           </div>
         )}
       </div>
-      )}
+
 
       {selectedBill && (
         <div className="modal-backdrop credit-payment-backdrop" onMouseDown={event => {
@@ -462,7 +399,7 @@ export default function CreditManagement({ profile, branches, branch }) {
             <div className="modal-header">
               <div>
                 <h2>Collect Credit Payment</h2>
-                <p>{selectedBill.customer_name} · {selectedBill.invoice_code}</p>
+                <p>{selectedBill.customer_name} {'\u00b7'} {selectedBill.invoice_code}</p>
               </div>
               <button type="button" className="icon-btn" onClick={() => setSelectedBill(null)} disabled={saving} aria-label="Close">
                 <X size={18} />
@@ -480,6 +417,15 @@ export default function CreditManagement({ profile, branches, branch }) {
                 required
                 value={amount}
                 onChange={event => setAmount(event.target.value)}
+              />
+              <label htmlFor="credit-payment-date">Date received</label>
+              <input
+                id="credit-payment-date"
+                type="date"
+                max={todayDateInput()}
+                required
+                value={paymentDate}
+                onChange={event => setPaymentDate(event.target.value)}
               />
               <label>Payment mode</label>
               <div className="credit-collection-methods">
@@ -525,7 +471,7 @@ export default function CreditManagement({ profile, branches, branch }) {
             <div className="modal-header">
               <div>
                 <h2>Record Customer Payment</h2>
-                <p>{selectedCustomer.customer_name}{selectedCustomer.customer_phone ? ` · ${selectedCustomer.customer_phone}` : ''}</p>
+                <p>{selectedCustomer.customer_name}{selectedCustomer.customer_phone ? ` \u00b7 ${selectedCustomer.customer_phone}` : ''}</p>
               </div>
               <button type="button" className="icon-btn" onClick={() => setSelectedCustomer(null)} disabled={customerSaving} aria-label="Close">
                 <X size={18} />
@@ -570,7 +516,7 @@ export default function CreditManagement({ profile, branches, branch }) {
                 onChange={event => setCustomerPaymentNotes(event.target.value)}
               />
               <button type="submit" className="btn-primary" disabled={customerSaving}>
-                {customerSaving ? 'Saving payment…' : 'Save payment'}
+                {customerSaving ? 'Saving payment\u2026' : 'Save payment'}
               </button>
             </div>
           </form>

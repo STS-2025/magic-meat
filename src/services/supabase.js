@@ -32,6 +32,7 @@ const LS_INVENTORY = 'magicmeat_inventory';
 const LS_SALES = 'magicmeat_sales';
 const LS_CREDIT_PAYMENTS = 'magicmeat_credit_payments';
 const LS_STOCK_MOVEMENTS = 'magicmeat_stock_movements';
+const LS_CUSTOMERS = 'magicmeat_customers';
 
 function normalizeBranchNames(branches) {
   return branches.map(branch => ({ ...branch }));
@@ -414,13 +415,143 @@ export async function fetchCreditCustomers({ branchId } = {}) {
   };
 }
 
-export async function recordCreditPayment({ saleId, amount, paymentMethod, notes = '' }) {
+export async function fetchCustomers({ branchId, includeArchived = false } = {}) {
+  if (!isConfigured || !supabase) {
+    const customers = getLocal(LS_CUSTOMERS, []).filter(customer =>
+      (!branchId || customer.branch_id === branchId) && (includeArchived || !customer.is_archived)
+    );
+    return {
+      data: customers.slice().sort((a, b) => a.name.localeCompare(b.name)),
+      source: 'local'
+    };
+  }
+
+  let query = supabase
+    .from('customers')
+    .select('id, name, phone, address, branch_id, is_archived, created_at');
+  if (branchId) query = query.eq('branch_id', branchId);
+  if (!includeArchived) query = query.eq('is_archived', false);
+  const { data, error } = await query.order('name', { ascending: true });
+  if (error) {
+    return { data: [], source: 'supabase', error: error.message };
+  }
+  return { data: data || [], source: 'supabase' };
+}
+
+export async function createCustomer({ name, phone, address = '', branchId }) {
+  const customer = {
+    name: String(name || '').trim(),
+    phone: String(phone || '').trim(),
+    address: String(address || '').trim() || null,
+    branch_id: branchId || null,
+    is_archived: false
+  };
+  if (!customer.name) return { success: false, error: 'Enter the customer name.' };
+  if (!customer.phone) return { success: false, error: 'Enter the customer phone number.' };
+  if (!customer.branch_id) return { success: false, error: 'Choose a branch for this customer.' };
+
+  if (!isConfigured || !supabase) {
+    const customers = getLocal(LS_CUSTOMERS, []);
+    const saved = { ...customer, id: `customer-${Date.now()}`, created_at: new Date().toISOString() };
+    if (!setLocal(LS_CUSTOMERS, [...customers, saved])) {
+      return { success: false, error: 'Could not save customer in this browser.' };
+    }
+    return { success: true, data: saved, source: 'local' };
+  }
+
+  const { data, error } = await supabase
+    .from('customers')
+    .insert(customer)
+    .select('id, name, phone, address, branch_id, is_archived, created_at')
+    .single();
+  if (error) return { success: false, error: error.message, source: 'supabase' };
+  return { success: true, data, source: 'supabase' };
+}
+
+export async function updateCustomer({ id, name, phone, address = '', branchId }) {
+  const customer = {
+    name: String(name || '').trim(),
+    phone: String(phone || '').trim(),
+    address: String(address || '').trim() || null,
+    branch_id: branchId || null,
+    is_archived: false
+  };
+  if (!id) return { success: false, error: 'Customer record was not found.' };
+  if (!customer.name) return { success: false, error: 'Enter the customer name.' };
+  if (!customer.phone) return { success: false, error: 'Enter the customer phone number.' };
+  if (!customer.branch_id) return { success: false, error: 'Choose a branch for this customer.' };
+
+  if (!isConfigured || !supabase) {
+    const customers = getLocal(LS_CUSTOMERS, []);
+    if (!customers.some(item => item.id === id)) return { success: false, error: 'Customer record was not found.' };
+    const updated = customers.map(item => item.id === id ? { ...item, ...customer } : item);
+    if (!setLocal(LS_CUSTOMERS, updated)) return { success: false, error: 'Could not update customer in this browser.' };
+    return { success: true, data: updated.find(item => item.id === id), source: 'local' };
+  }
+
+  const { data, error } = await supabase
+    .from('customers')
+    .update(customer)
+    .eq('id', id)
+    .select('id, name, phone, address, branch_id, is_archived, created_at')
+    .single();
+  if (error) return { success: false, error: error.message, source: 'supabase' };
+  return { success: true, data, source: 'supabase' };
+}
+
+export async function deleteCustomer({ customer, branchIds = [] } = {}) {
+  if (!customer) return { success: false, error: 'Customer record was not found.' };
+  const uniqueBranchIds = [...new Set(branchIds.filter(Boolean))];
+  if (!customer.is_registered && uniqueBranchIds.length === 0) {
+    return { success: false, error: 'Choose a branch before hiding this customer.' };
+  }
+
+  if (!isConfigured || !supabase) {
+    const customers = getLocal(LS_CUSTOMERS, []);
+    const archived = customer.is_registered
+      ? customers.map(item => item.id === customer.id ? { ...item, is_archived: true } : item)
+      : [...customers, ...uniqueBranchIds.map((branch_id, index) => ({
+          id: `archived-customer-${Date.now()}-${index}`,
+          name: customer.customer_name,
+          phone: customer.customer_phone || null,
+          address: null,
+          branch_id,
+          is_archived: true,
+          created_at: new Date().toISOString()
+        }))];
+    if (!setLocal(LS_CUSTOMERS, archived)) return { success: false, error: 'Could not hide customer from this browser.' };
+    return { success: true, source: 'local' };
+  }
+
+  if (customer.is_registered) {
+    const { error } = await supabase.from('customers').update({ is_archived: true }).eq('id', customer.id);
+    if (error) return { success: false, error: error.message, source: 'supabase' };
+    return { success: true, source: 'supabase' };
+  }
+
+  const records = uniqueBranchIds.map(branch_id => ({
+    name: customer.customer_name,
+    phone: customer.customer_phone || null,
+    branch_id,
+    is_archived: true
+  }));
+  const { error } = await supabase.from('customers').insert(records);
+  if (error) return { success: false, error: error.message, source: 'supabase' };
+  return { success: true, source: 'supabase' };
+}
+
+export async function recordCreditPayment({ saleId, amount, paymentMethod, notes = '', paymentDate }) {
   const numericAmount = Number(amount);
   if (!saleId || !Number.isFinite(numericAmount) || numericAmount <= 0) {
     return { success: false, error: 'Enter a payment amount greater than zero.' };
   }
   if (!['cash', 'upi', 'card'].includes(paymentMethod)) {
     return { success: false, error: 'Choose cash, UPI, or card for this payment.' };
+  }
+  const localNow = new Date();
+  const today = new Date(localNow.getTime() - localNow.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate || '') || Number.isNaN(new Date(`${paymentDate}T00:00:00`).getTime()) || paymentDate > today) {
+    return { success: false, error: 'Choose a valid payment date that is not in the future.' };
   }
 
   const health = await checkSupabaseHealth();
@@ -429,7 +560,8 @@ export async function recordCreditPayment({ saleId, amount, paymentMethod, notes
       p_sale_id: saleId,
       p_amount: numericAmount,
       p_payment_method: paymentMethod,
-      p_notes: notes.trim() || null
+      p_notes: notes.trim() || null,
+      p_payment_date: paymentDate
     });
     if (error) return { success: false, error: error.message };
     if (!data?.success) return { success: false, error: data?.error || 'Could not record this credit payment.' };
@@ -456,6 +588,7 @@ export async function recordCreditPayment({ saleId, amount, paymentMethod, notes
     amount: Math.round(numericAmount * 100) / 100,
     payment_method: paymentMethod,
     notes: notes.trim(),
+    payment_date: paymentDate,
     created_at: new Date().toISOString()
   };
   if (!setLocal(LS_CREDIT_PAYMENTS, [payment, ...payments])) {

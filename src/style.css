@@ -5991,6 +5991,99 @@ svg {
   font-size: 11px;
 }
 
+.customers-page-toolbar {
+  margin-bottom: 14px;
+}
+
+.customers-page-toolbar .credit-search {
+  flex: 1 1 360px;
+}
+
+.customers-page-toolbar select {
+  min-width: 180px;
+}
+
+.customers-page .credit-customer-phone,
+.customers-page .customer-address-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.customer-name-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.customers-page .customer-address-cell {
+  max-width: 360px;
+  white-space: normal;
+}
+
+.customer-muted {
+  color: #94a3b8;
+}
+
+.customer-delete-button {
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.customer-delete-button:hover {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.customers-empty-state {
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: var(--radius-lg);
+  background: #ffffff;
+  color: #64748b;
+  text-align: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.customers-empty-state p {
+  margin: 0;
+}
+
+.customers-modal {
+  max-width: 520px;
+}
+
+.customers-modal .modal-header h2 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 18px;
+}
+
+.customers-form-fields textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  color: #1e293b;
+  background: #ffffff;
+  font: inherit;
+  resize: vertical;
+}
+
+@media (max-width: 640px) {
+  .customers-page-toolbar .credit-search {
+    flex-basis: 100%;
+  }
+}
+
 .credit-amount-due {
   color: #b45309;
   font-weight: 800;

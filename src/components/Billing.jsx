@@ -18,12 +18,57 @@ import {
   Sparkles,
   CircleDollarSign
 } from 'lucide-react';
-import { fetchProducts, fetchBranchStock, fetchCreditCustomers, processSale } from '../services/supabase.js';
+import { createCustomer, fetchProducts, fetchBranchStock, fetchCreditCustomers, fetchCustomers, processSale } from '../services/supabase.js';
 import { CUTTING_STYLES } from '../services/mockData.js';
 import ReceiptModal from './ReceiptModal.jsx';
 import { useToast } from './ToastProvider.jsx';
 
 let billingDraftCache = null;
+
+async function loadBillingCustomers(branchId) {
+  const [creditResult, directoryResult] = await Promise.all([
+    fetchCreditCustomers({ branchId }),
+    fetchCustomers({ branchId })
+  ]);
+  const customers = new Map();
+  const phoneKey = value => String(value || '').replace(/\D/g, '');
+
+  for (const customer of directoryResult.data || []) {
+    const digits = phoneKey(customer.phone);
+    const key = digits ? `phone:${digits}` : `name:${String(customer.name || '').trim().toLowerCase()}`;
+    customers.set(key, {
+      id: customer.id,
+      customer_name: customer.name,
+      customer_phone: customer.phone,
+      balance_due: 0
+    });
+  }
+
+  for (const customer of creditResult.data || []) {
+    const digits = phoneKey(customer.customer_phone);
+    const key = digits ? `phone:${digits}` : `name:${String(customer.customer_name || '').trim().toLowerCase()}`;
+    const existing = customers.get(key);
+    if (!existing && Number(customer.balance_due || 0) <= 0) continue;
+    customers.set(key, {
+      ...existing,
+      ...customer,
+      customer_name: existing?.customer_name || customer.customer_name,
+      customer_phone: existing?.customer_phone || customer.customer_phone
+    });
+  }
+
+  return [...customers.values()].sort((a, b) => a.customer_name.localeCompare(b.customer_name));
+}
+
+async function ensureBillingCustomer(name, phone, branchId) {
+  const result = await fetchCustomers({ branchId });
+  if (result.error) return { success: false, error: result.error };
+  const phoneKey = value => String(value || '').replace(/\D/g, '');
+  const normalizedPhone = phoneKey(phone);
+  const exists = (result.data || []).some(customer => phoneKey(customer.phone) === normalizedPhone);
+  if (exists) return { success: true };
+  return createCustomer({ name, phone, branchId });
+}
 
 export function resetBillingDraftCache() {
   billingDraftCache = null;
@@ -72,8 +117,8 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
       setCreditCustomers([]);
       return () => { active = false; };
     }
-    fetchCreditCustomers({ branchId: currentBranchId }).then(result => {
-      if (active) setCreditCustomers((result.data || []).filter(customer => customer.balance_due > 0));
+    loadBillingCustomers(currentBranchId).then(result => {
+      if (active) setCreditCustomers(result);
     });
     return () => { active = false; };
   }, [currentBranchId]);
@@ -112,7 +157,7 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
     const query = customerName.trim().toLocaleLowerCase();
     if (!query || !showCustomerSuggestions) return [];
     return creditCustomers
-      .filter(customer => customer.customer_name.toLocaleLowerCase().includes(query))
+      .filter(customer => customer.customer_name.toLocaleLowerCase().includes(query) || String(customer.customer_phone || '').includes(query))
       .slice(0, 6);
   }, [creditCustomers, customerName, showCustomerSuggestions]);
 
@@ -241,6 +286,10 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
       toast('Enter the customer name to save this credit bill.', 'error');
       return;
     }
+    if (isCreditBill && !/\d/.test(customerPhone)) {
+      toast('Enter the customer phone number to save this credit bill.', 'error');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -256,6 +305,9 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
       });
 
       if (res.success) {
+        const customerSaveResult = checkoutPaymentMethod === 'credit'
+          ? await ensureBillingCustomer(customerName.trim(), customerPhone.trim(), currentBranchId)
+          : { success: true };
         const saleRecord = res.sale || {
           invoice_no: res.invoiceNo,
           invoice_code: res.invoiceCode,
@@ -283,11 +335,12 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
         setLastSale(saleRecord);
         setShowReceipt(true);
         clearCart();
-        fetchCreditCustomers({ branchId: currentBranchId }).then(customerRes => {
-          setCreditCustomers((customerRes.data || []).filter(customer => customer.balance_due > 0));
-        });
+        loadBillingCustomers(currentBranchId).then(setCreditCustomers);
         loadData(); // reload stock
         toast(`Bill #${res.invoiceCode || res.invoiceNo} successfully generated!`);
+        if (!customerSaveResult.success) {
+          toast(`The bill was saved, but the customer could not be added to the directory: ${customerSaveResult.error || 'Unknown error'}`, 'error');
+        }
       } else {
         toast('Could not complete sale: ' + (res.error || 'Unknown error'), 'error');
       }
@@ -509,8 +562,9 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
             <div className="input-group">
               <Phone size={14} className="input-icon" />
               <input
-                type="text"
-                placeholder="Phone (Optional)"
+                type="tel"
+                placeholder={isCreditBill ? 'Phone (Required for credit)' : 'Phone (Optional)'}
+                required={isCreditBill}
                 value={customerPhone}
                 onChange={e => setCustomerPhone(e.target.value)}
               />

@@ -10,6 +10,7 @@ import BranchManager from './components/BranchManager.jsx';
 import MembershipManagement from './components/MembershipManagement.jsx';
 import BranchMembership from './components/BranchMembership.jsx';
 import CreditManagement from './components/CreditManagement.jsx';
+import Customers from './components/Customers.jsx';
 import SupabaseSetupModal from './components/SupabaseSetupModal.jsx';
 import Login from './components/Login.jsx';
 import ForgotPassword from './components/ForgotPassword.jsx';
@@ -300,6 +301,10 @@ export default function App() {
           <Route
             path="/credit"
             element={<CreditManagement profile={profile} branches={branches} branch={activeBranch} />}
+          />
+          <Route
+            path="/customers"
+            element={<Customers profile={profile} branches={branches} branch={activeBranch} />}
           />
           <Route
             path="/admin"

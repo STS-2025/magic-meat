@@ -1,0 +1,303 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { MapPin, Phone, Plus, Search, Users, X, Pencil, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { createCustomer, deleteCustomer, fetchCreditCustomers, fetchCustomers, updateCustomer } from '../services/supabase.js';
+import { useToast } from './ToastProvider.jsx';
+
+const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(value || 0));
+const EMPTY_FORM = { name: '', phone: '', address: '' };
+
+export default function Customers({ profile, branches, branch }) {
+  const toast = useToast();
+  const isOwner = profile?.role === 'owner';
+  const [registered, setRegistered] = useState([]);
+  const [creditCustomers, setCreditCustomers] = useState([]);
+  const [branchFilter, setBranchFilter] = useState(isOwner ? 'all' : branch?.id || 'all');
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState(null);
+  const [form, setForm] = useState({ ...EMPTY_FORM, branch_id: '' });
+  const [saving, setSaving] = useState(false);
+
+  const loadCustomers = useCallback(async () => {
+    setLoading(true);
+    const [directory, credit] = await Promise.all([
+      fetchCustomers(isOwner ? { includeArchived: true } : { branchId: branch?.id, includeArchived: true }),
+      fetchCreditCustomers(isOwner ? {} : { branchId: branch?.id })
+    ]);
+    setRegistered(directory.data || []);
+    setCreditCustomers(credit.data || []);
+    setLoadError(directory.error || credit.error || '');
+    setLoading(false);
+  }, [isOwner, branch?.id]);
+
+  useEffect(() => { loadCustomers(); }, [loadCustomers]);
+  useEffect(() => { if (!isOwner && branch?.id) setBranchFilter(branch.id); }, [isOwner, branch?.id]);
+
+  const customers = useMemo(() => {
+    const byPhone = new Map();
+    const phoneKey = value => String(value || '').replace(/\D/g, '');
+    for (const customer of registered) {
+      if (isOwner && branchFilter !== 'all' && customer.branch_id !== branchFilter) continue;
+      if (customer.is_archived) continue;
+      const digits = phoneKey(customer.phone);
+      const key = digits ? `phone:${digits}` : `name:${customer.name.toLowerCase()}`;
+      const customerBranch = branches?.find(item => item.id === customer.branch_id);
+      byPhone.set(key, {
+        ...customer,
+        customer_name: customer.name,
+        customer_phone: customer.phone,
+        is_registered: true,
+        total_amount: 0,
+        paid_amount: 0,
+        balance_due: 0,
+        bill_count: 0,
+        branch_names: customerBranch ? [customerBranch.name] : []
+      });
+    }
+    for (const customer of creditCustomers) {
+      if (isOwner && branchFilter !== 'all' && !customer.branches?.includes(branchFilter)) continue;
+      const digits = phoneKey(customer.customer_phone);
+      const key = digits ? `phone:${digits}` : `name:${customer.customer_name.toLowerCase()}`;
+      const existing = byPhone.get(key);
+      const wasArchived = registered.some(item => {
+        if (!item.is_archived) return false;
+        if (isOwner && branchFilter !== 'all' && item.branch_id !== branchFilter) return false;
+        const archivedDigits = phoneKey(item.phone);
+        return digits ? archivedDigits === digits : !archivedDigits && item.name.toLowerCase() === customer.customer_name.toLowerCase();
+      });
+      if (!existing && wasArchived) continue;
+      byPhone.set(key, {
+        ...existing,
+        ...customer,
+        id: existing?.id || customer.id,
+        branch_id: existing?.branch_id || customer.branch_id,
+        is_registered: existing?.is_registered || false,
+        customer_name: existing?.customer_name || customer.customer_name,
+        customer_phone: existing?.customer_phone || customer.customer_phone,
+        address: existing?.address || '',
+        total_amount: customer.total_amount,
+        paid_amount: customer.paid_amount,
+        balance_due: customer.balance_due,
+        bill_count: customer.bill_count,
+        branch_names: existing?.is_registered
+          ? [branches?.find(item => item.id === existing.branch_id)?.name].filter(Boolean)
+          : (customer.branches || [])
+            .map(branchId => branches?.find(item => item.id === branchId)?.name)
+            .filter(Boolean)
+      });
+    }
+    return [...byPhone.values()].sort((a, b) => a.customer_name.localeCompare(b.customer_name));
+  }, [registered, creditCustomers, branchFilter, isOwner, branches]);
+
+  const visibleCustomers = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return customers.filter(customer => !query || [
+      customer.customer_name,
+      customer.customer_phone,
+      customer.address,
+      ...(customer.branch_names || [])
+    ].some(value => String(value || '').toLowerCase().includes(query)));
+  }, [customers, search]);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setSaving(true);
+    const saveDetails = {
+      ...form,
+      branchId: isOwner ? form.branch_id : branch?.id
+    };
+    const result = editingCustomer?.is_registered
+      ? await updateCustomer({ ...saveDetails, id: editingCustomer.id })
+      : await createCustomer(saveDetails);
+    setSaving(false);
+    if (!result.success) {
+      toast(result.error || 'Could not add customer.', 'error');
+      return;
+    }
+    setForm({ ...EMPTY_FORM, branch_id: '' });
+    setEditingCustomer(null);
+    setShowForm(false);
+    toast(editingCustomer?.is_registered ? 'Customer updated successfully.' : 'Customer details added successfully.');
+    await loadCustomers();
+  }
+
+  function openAddCustomer() {
+    setForm({ ...EMPTY_FORM, branch_id: isOwner ? '' : branch?.id || '' });
+    setShowForm(true);
+  }
+
+  function openEditCustomer(customer) {
+    setEditingCustomer(customer);
+    setForm({
+      name: customer.customer_name || '',
+      phone: customer.customer_phone || '',
+      address: customer.address || '',
+      branch_id: customer.branch_id || branch?.id || ''
+    });
+    setShowForm(true);
+  }
+
+  async function handleDeleteCustomer(customer) {
+    if (!window.confirm(`Delete ${customer.customer_name} from the customer directory? Credit bill history will be retained.`)) return;
+    const branchIds = isOwner && branchFilter === 'all'
+      ? (customer.branches?.length ? customer.branches : [customer.branch_id])
+      : [isOwner ? branchFilter : branch?.id];
+    const result = await deleteCustomer({ customer, branchIds });
+    if (!result.success) {
+      toast(result.error || 'Could not delete customer.', 'error');
+      return;
+    }
+    toast('Customer deleted from the directory.');
+    await loadCustomers();
+  }
+
+  function closeForm() {
+    if (saving) return;
+    setShowForm(false);
+    setEditingCustomer(null);
+    setForm({ ...EMPTY_FORM, branch_id: '' });
+  }
+
+  return (
+    <div className="admin-container customers-page">
+      <div className="admin-header-row">
+        <div>
+          <h1 className="admin-page-title">Customers</h1>
+          <p className="admin-subtitle">Customer directory and credit balances</p>
+        </div>
+        <div className="admin-actions-bar">
+          <button type="button" className="btn-primary" onClick={openAddCustomer}>
+            <Plus size={16} /> Add Customer
+          </button>
+        </div>
+      </div>
+
+      <div className="credit-browse-toolbar customers-page-toolbar">
+        <label className="credit-search">
+          <Search size={17} aria-hidden="true" />
+          <input
+            type="search"
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            placeholder="Search name, phone, or address"
+            aria-label="Search customers"
+          />
+          {search && <button type="button" onClick={() => setSearch('')} aria-label="Clear search"><X size={15} /></button>}
+        </label>
+        {isOwner && (
+          <div className="filter-group">
+            <select value={branchFilter} onChange={event => setBranchFilter(event.target.value)} aria-label="Filter customers by branch">
+              <option value="all">All Branches</option>
+              {branches?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </div>
+        )}
+        <span className="record-count">{visibleCustomers.length} customers</span>
+      </div>
+
+      {loadError && <p className="auth-alert error-alert">Could not load all customer data: {loadError}</p>}
+      {loading ? (
+        <div className="customers-empty-state">Loading customers...</div>
+      ) : visibleCustomers.length === 0 ? (
+        <div className="customers-empty-state">
+          <Users size={26} />
+          <p>{search ? 'No customers match this search.' : 'No customers yet. Add your first customer.'}</p>
+        </div>
+      ) : (
+        <div className="admin-panel credit-history-panel">
+          <div className="custom-table-wrap">
+            <table className="custom-table credit-history-table credit-customers-table">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Address</th>
+                  {isOwner && <th>Branch</th>}
+                  <th>Credit Bills</th>
+                  <th>Amount Due</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleCustomers.map(customer => (
+                  <tr key={customer.id}>
+                    <td>
+                      <div className="customer-name-cell">
+                        <strong>{customer.customer_name}</strong>
+                        <small className="credit-customer-phone"><Phone size={12} /> {customer.customer_phone}</small>
+                      </div>
+                    </td>
+                    <td>
+                      {customer.address
+                        ? <span className="customer-address-cell"><MapPin size={13} /> {customer.address}</span>
+                        : <span className="customer-muted">-</span>}
+                    </td>
+                    {isOwner && <td>{customer.branch_names?.join(', ') || '-'}</td>}
+                    <td>{customer.bill_count || 0}</td>
+                    <td className={customer.balance_due > 0 ? 'credit-amount-due' : ''}>{money(customer.balance_due)}</td>
+                    <td>
+                      <div className="credit-row-actions">
+                        <button type="button" className="btn-outline btn-sm" onClick={() => openEditCustomer(customer)} aria-label={`Edit ${customer.customer_name}`}><Pencil size={13} /> Edit</button>
+                        <button type="button" className="btn-outline btn-sm customer-delete-button" onClick={() => handleDeleteCustomer(customer)} aria-label={`Delete ${customer.customer_name}`}><Trash2 size={13} /> Delete</button>
+                        {customer.bill_count > 0 && <Link className="btn-outline btn-sm" to={`/credit?search=${encodeURIComponent(customer.customer_phone || customer.customer_name)}`}>View bills</Link>}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {showForm && (
+        <div className="modal-backdrop" onMouseDown={event => {
+          if (event.target === event.currentTarget) closeForm();
+        }}>
+          <div className="modal-content customers-modal" role="dialog" aria-modal="true" aria-labelledby="new-customer-title">
+            <div className="modal-header">
+              <div>
+                <h2 id="new-customer-title">{editingCustomer ? 'Edit Customer' : 'Add Customer'}</h2>
+                <p className="admin-subtitle">{editingCustomer ? 'Update customer details.' : 'Save customer details for future bills.'}</p>
+              </div>
+              <button type="button" className="icon-btn" aria-label="Close" onClick={closeForm} disabled={saving}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSubmit}>
+              <div className="modal-body customers-form-fields">
+                {isOwner && (
+                  <div className="form-group">
+                    <label htmlFor="customer-branch">Branch *</label>
+                    <select id="customer-branch" required value={form.branch_id} onChange={event => setForm({ ...form, branch_id: event.target.value })}>
+                      <option value="">Select a branch</option>
+                      {branches?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                  </div>
+                )}
+                <div className="form-group">
+                  <label htmlFor="customer-name">Name *</label>
+                  <input id="customer-name" autoFocus required maxLength={120} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder="Customer name" />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="customer-phone">Phone Number *</label>
+                  <input id="customer-phone" required type="tel" maxLength={30} value={form.phone} onChange={event => setForm({ ...form, phone: event.target.value })} placeholder="Phone number" />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="customer-address">Address <span className="customer-muted">(optional)</span></label>
+                  <textarea id="customer-address" rows={3} maxLength={500} value={form.address} onChange={event => setForm({ ...form, address: event.target.value })} placeholder="Customer address" />
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn-secondary" onClick={closeForm} disabled={saving}>Cancel</button>
+                <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving...' : editingCustomer ? 'Save Changes' : 'Add Customer'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

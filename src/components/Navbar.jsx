@@ -112,6 +112,11 @@ export default function Navbar({
                 <CircleDollarSign size={16} />
                 <span>Credit Management</span>
               </NavLink>
+
+              <NavLink to="/customers" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeMobileMenu}>
+                <Users size={16} />
+                <span>Customers</span>
+              </NavLink>
             </>
           )}
 
@@ -178,6 +183,11 @@ export default function Navbar({
               >
                 <CircleDollarSign size={16} />
                 <span>Credit Management</span>
+              </NavLink>
+
+              <NavLink to="/customers" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeMobileMenu}>
+                <Users size={16} />
+                <span>Customers</span>
               </NavLink>
 
               <NavLink

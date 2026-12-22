@@ -8,7 +8,9 @@ import {
   MEMBERSHIP_PLANS_SQL,
   MASTER_SCHEMA_SQL,
   RENAME_BRANCHES_SQL,
-  BRANCH_MANAGER_LOGIN_SQL
+  BRANCH_MANAGER_LOGIN_SQL,
+  CUSTOMERS_SQL,
+  CREDIT_MANAGEMENT_SQL
 } from '../services/schemaSql.js';
 
 export default function SupabaseSetupModal({ isOpen, onClose }) {
@@ -143,6 +145,26 @@ export default function SupabaseSetupModal({ isOpen, onClose }) {
                   <button className="btn-primary btn-sm mt-2" onClick={() => handleCopySQL(MEMBERSHIP_PLANS_SQL)}>
                     {copied ? <Check size={16} /> : <Copy size={16} />}
                     {copied ? 'Copied to Clipboard!' : 'Copy Membership Plans SQL'}
+                  </button>
+                </div>
+              </li>
+              <li>
+                <div className="step-content">
+                  <strong>Customer Directory migration</strong>
+                  <p>Run this after the main schema to enable the standalone customer page and customer registration.</p>
+                  <button className="btn-primary btn-sm mt-2" onClick={() => handleCopySQL(CUSTOMERS_SQL)}>
+                    {copied ? <Check size={16} /> : <Copy size={16} />}
+                    {copied ? 'Copied to Clipboard!' : 'Copy Customers SQL'}
+                  </button>
+                </div>
+              </li>
+              <li>
+                <div className="step-content">
+                  <strong>Credit Management migration</strong>
+                  <p>Run this after the main schema to enable credit payment collection and the recorded payment date field.</p>
+                  <button className="btn-primary btn-sm mt-2" onClick={() => handleCopySQL(CREDIT_MANAGEMENT_SQL)}>
+                    {copied ? <Check size={16} /> : <Copy size={16} />}
+                    {copied ? 'Copied to Clipboard!' : 'Copy Credit Management SQL'}
                   </button>
                 </div>
               </li>
