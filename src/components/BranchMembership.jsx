@@ -13,6 +13,7 @@ import {
   X
 } from 'lucide-react';
 import { useToast } from './ToastProvider.jsx';
+import { isValidPhoneNumber, normalizePhoneInput, PHONE_NUMBER_ERROR } from '../utils/phone.js';
 import {
   cancelMembershipEnrollment,
   createMembershipEnrollment,
@@ -121,6 +122,10 @@ export default function BranchMembership({ branch }) {
 
   async function handleAddCustomer(event) {
     event.preventDefault();
+    if (!isValidPhoneNumber(customerForm.customer_phone, { required: false })) {
+      showNotice(PHONE_NUMBER_ERROR, 'error');
+      return;
+    }
     setSaving(true);
     const result = await createMembershipEnrollment({
       customerName: customerForm.customer_name,
@@ -404,7 +409,7 @@ export default function BranchMembership({ branch }) {
                 </div>
                 <div className="form-group">
                   <label htmlFor="branch-membership-customer-phone">Phone Number</label>
-                  <input id="branch-membership-customer-phone" type="tel" maxLength={30} value={customerForm.customer_phone} onChange={event => setCustomerForm({ ...customerForm, customer_phone: event.target.value })} />
+                  <input id="branch-membership-customer-phone" type="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} value={customerForm.customer_phone} onChange={event => setCustomerForm({ ...customerForm, customer_phone: normalizePhoneInput(event.target.value) })} />
                 </div>
                 <div className="form-group">
                   <label htmlFor="branch-membership-customer-address">Customer Address *</label>

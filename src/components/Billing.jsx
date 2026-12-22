@@ -22,6 +22,7 @@ import { createCustomer, fetchProducts, fetchBranchStock, fetchCreditCustomers, 
 import { CUTTING_STYLES } from '../services/mockData.js';
 import ReceiptModal from './ReceiptModal.jsx';
 import { useToast } from './ToastProvider.jsx';
+import { isValidPhoneNumber, normalizePhoneInput, PHONE_NUMBER_ERROR } from '../utils/phone.js';
 
 let billingDraftCache = null;
 
@@ -91,7 +92,7 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
   const [customWeightKg, setCustomWeightKg] = useState('');
   const customWeightInputRef = useRef(null);
   const [customerName, setCustomerName] = useState(savedDraft.customerName || '');
-  const [customerPhone, setCustomerPhone] = useState(savedDraft.customerPhone || '');
+  const [customerPhone, setCustomerPhone] = useState(normalizePhoneInput(savedDraft.customerPhone || ''));
   const [creditCustomers, setCreditCustomers] = useState([]);
   const [showCustomerSuggestions, setShowCustomerSuggestions] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState(savedDraft.paymentMethod || 'cash');
@@ -163,7 +164,7 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
 
   function selectCreditCustomer(customer) {
     setCustomerName(customer.customer_name);
-    setCustomerPhone(customer.customer_phone || '');
+    setCustomerPhone(normalizePhoneInput(customer.customer_phone || ''));
     setShowCustomerSuggestions(false);
   }
 
@@ -288,6 +289,10 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
     }
     if (isCreditBill && !/\d/.test(customerPhone)) {
       toast('Enter the customer phone number to save this credit bill.', 'error');
+      return;
+    }
+    if (!isValidPhoneNumber(customerPhone, { required: isCreditBill })) {
+      toast(PHONE_NUMBER_ERROR, 'error');
       return;
     }
 
@@ -563,10 +568,13 @@ export default function Billing({ profile, activeBranch, branches, onSelectBranc
               <Phone size={14} className="input-icon" />
               <input
                 type="tel"
+                inputMode="numeric"
+                pattern="[0-9]{10}"
+                maxLength={10}
                 placeholder={isCreditBill ? 'Phone (Required for credit)' : 'Phone (Optional)'}
                 required={isCreditBill}
                 value={customerPhone}
-                onChange={e => setCustomerPhone(e.target.value)}
+                onChange={e => setCustomerPhone(normalizePhoneInput(e.target.value))}
               />
             </div>
           </div>

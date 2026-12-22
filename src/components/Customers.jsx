@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { MapPin, Phone, Plus, Search, Users, X, Pencil, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { createCustomer, deleteCustomer, fetchCreditCustomers, fetchCustomers, updateCustomer } from '../services/supabase.js';
+import { isValidPhoneNumber, normalizePhoneInput, PHONE_NUMBER_ERROR } from '../utils/phone.js';
 import { useToast } from './ToastProvider.jsx';
 
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(value || 0));
@@ -104,24 +105,37 @@ export default function Customers({ profile, branches, branch }) {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    setSaving(true);
-    const saveDetails = {
-      ...form,
-      branchId: isOwner ? form.branch_id : branch?.id
-    };
-    const result = editingCustomer?.is_registered
-      ? await updateCustomer({ ...saveDetails, id: editingCustomer.id })
-      : await createCustomer(saveDetails);
-    setSaving(false);
-    if (!result.success) {
-      toast(result.error || 'Could not add customer.', 'error');
+    if (saving) return;
+    if (!isValidPhoneNumber(form.phone)) {
+      toast(PHONE_NUMBER_ERROR, 'error');
       return;
     }
-    setForm({ ...EMPTY_FORM, branch_id: '' });
-    setEditingCustomer(null);
-    setShowForm(false);
-    toast(editingCustomer?.is_registered ? 'Customer updated successfully.' : 'Customer details added successfully.');
-    await loadCustomers();
+    setSaving(true);
+    try {
+      const saveDetails = {
+        ...form,
+        branchId: isOwner ? form.branch_id : branch?.id
+      };
+      const result = editingCustomer?.is_registered
+        ? await updateCustomer({ ...saveDetails, id: editingCustomer.id })
+        : await createCustomer(saveDetails);
+
+      if (!result.success) {
+        toast(result.error || 'Could not save customer details.', 'error');
+        return;
+      }
+
+      const wasEditing = Boolean(editingCustomer);
+      setForm({ ...EMPTY_FORM, branch_id: '' });
+      setEditingCustomer(null);
+      setShowForm(false);
+      toast(wasEditing ? 'Customer details saved successfully.' : 'Customer details added successfully.');
+      await loadCustomers();
+    } catch (error) {
+      toast(error?.message || 'Could not save customer details. Please try again.', 'error');
+    } finally {
+      setSaving(false);
+    }
   }
 
   function openAddCustomer() {
@@ -133,7 +147,7 @@ export default function Customers({ profile, branches, branch }) {
     setEditingCustomer(customer);
     setForm({
       name: customer.customer_name || '',
-      phone: customer.customer_phone || '',
+      phone: normalizePhoneInput(customer.customer_phone || ''),
       address: customer.address || '',
       branch_id: customer.branch_id || branch?.id || ''
     });
@@ -283,7 +297,7 @@ export default function Customers({ profile, branches, branch }) {
                 </div>
                 <div className="form-group">
                   <label htmlFor="customer-phone">Phone Number *</label>
-                  <input id="customer-phone" required type="tel" maxLength={30} value={form.phone} onChange={event => setForm({ ...form, phone: event.target.value })} placeholder="Phone number" />
+                  <input id="customer-phone" required type="tel" inputMode="numeric" pattern="[0-9]{10}" minLength={10} maxLength={10} value={form.phone} onChange={event => setForm({ ...form, phone: normalizePhoneInput(event.target.value) })} placeholder="10-digit phone number" />
                 </div>
                 <div className="form-group">
                   <label htmlFor="customer-address">Address <span className="customer-muted">(optional)</span></label>

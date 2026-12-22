@@ -5,6 +5,7 @@ import {
   INITIAL_INVENTORY,
   INITIAL_SALES
 } from './mockData.js';
+import { isValidPhoneNumber, normalizePhoneInput, PHONE_NUMBER_ERROR } from '../utils/phone.js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
@@ -439,15 +440,17 @@ export async function fetchCustomers({ branchId, includeArchived = false } = {})
 }
 
 export async function createCustomer({ name, phone, address = '', branchId }) {
+  const rawPhone = String(phone || '').trim();
+  if (!rawPhone) return { success: false, error: 'Enter the customer phone number.' };
+  if (!isValidPhoneNumber(rawPhone)) return { success: false, error: PHONE_NUMBER_ERROR };
   const customer = {
     name: String(name || '').trim(),
-    phone: String(phone || '').trim(),
+    phone: normalizePhoneInput(rawPhone),
     address: String(address || '').trim() || null,
     branch_id: branchId || null,
     is_archived: false
   };
   if (!customer.name) return { success: false, error: 'Enter the customer name.' };
-  if (!customer.phone) return { success: false, error: 'Enter the customer phone number.' };
   if (!customer.branch_id) return { success: false, error: 'Choose a branch for this customer.' };
 
   if (!isConfigured || !supabase) {
@@ -469,16 +472,18 @@ export async function createCustomer({ name, phone, address = '', branchId }) {
 }
 
 export async function updateCustomer({ id, name, phone, address = '', branchId }) {
+  const rawPhone = String(phone || '').trim();
+  if (!rawPhone) return { success: false, error: 'Enter the customer phone number.' };
+  if (!isValidPhoneNumber(rawPhone)) return { success: false, error: PHONE_NUMBER_ERROR };
   const customer = {
     name: String(name || '').trim(),
-    phone: String(phone || '').trim(),
+    phone: normalizePhoneInput(rawPhone),
     address: String(address || '').trim() || null,
     branch_id: branchId || null,
     is_archived: false
   };
   if (!id) return { success: false, error: 'Customer record was not found.' };
   if (!customer.name) return { success: false, error: 'Enter the customer name.' };
-  if (!customer.phone) return { success: false, error: 'Enter the customer phone number.' };
   if (!customer.branch_id) return { success: false, error: 'Choose a branch for this customer.' };
 
   if (!isConfigured || !supabase) {
@@ -718,6 +723,10 @@ export async function processSale({
   items,
   cashierName = 'Cashier'
 }) {
+  if (!isValidPhoneNumber(customerPhone, { required: false })) {
+    return { success: false, error: PHONE_NUMBER_ERROR };
+  }
+  customerPhone = normalizePhoneInput(customerPhone);
   const health = await checkSupabaseHealth();
 
   if (health.tablesExist && supabase) {
@@ -955,6 +964,10 @@ export async function updateProductPriceRecord(productId, newPrice, branchId) {
 }
 
 export async function createBranchRecord(branch) {
+  if (!isValidPhoneNumber(branch.phone, { required: false })) {
+    return { success: false, error: PHONE_NUMBER_ERROR };
+  }
+  branch = { ...branch, phone: normalizePhoneInput(branch.phone) };
   const health = await checkSupabaseHealth();
   if (health.tablesExist && supabase) {
     const { data, error } = await supabase
@@ -983,6 +996,10 @@ export async function createBranchRecord(branch) {
 }
 
 export async function updateBranchRecord(branchId, updates) {
+  if (!isValidPhoneNumber(updates.phone, { required: false })) {
+    return { success: false, error: PHONE_NUMBER_ERROR };
+  }
+  updates = { ...updates, phone: normalizePhoneInput(updates.phone) };
   const health = await checkSupabaseHealth();
   if (health.tablesExist && supabase) {
     const { data, error } = await supabase
@@ -1203,6 +1220,10 @@ export async function fetchMembershipEnrollments(branchId) {
 }
 
 export async function createMembershipEnrollment({ customerName, customerPhone, customerAddress, planId, branchId }) {
+  if (!isValidPhoneNumber(customerPhone, { required: false })) {
+    return { success: false, error: PHONE_NUMBER_ERROR };
+  }
+  customerPhone = normalizePhoneInput(customerPhone);
   if (!isConfigured || !supabase) {
     return { success: false, error: 'Supabase must be configured to add membership customers.' };
   }

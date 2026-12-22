@@ -20,6 +20,7 @@ import {
   X
 } from 'lucide-react';
 import { useToast } from './ToastProvider.jsx';
+import { isValidPhoneNumber, normalizePhoneInput, PHONE_NUMBER_ERROR } from '../utils/phone.js';
 import {
   cancelMembershipEnrollment,
   createMembershipEnrollment,
@@ -318,6 +319,10 @@ export default function MembershipManagement({ branches: propBranches = [] }) {
     }
     if (!customerForm.plan_id) {
       toast('Please select a membership plan.', 'error');
+      return;
+    }
+    if (!isValidPhoneNumber(customerForm.customer_phone, { required: false })) {
+      toast(PHONE_NUMBER_ERROR, 'error');
       return;
     }
 
@@ -812,10 +817,12 @@ export default function MembershipManagement({ branches: propBranches = [] }) {
                   <input
                     id="membership-customer-phone"
                     type="tel"
-                    maxLength={30}
+                    inputMode="numeric"
+                    pattern="[0-9]{10}"
+                    maxLength={10}
                     placeholder="e.g. 9876543210"
                     value={customerForm.customer_phone}
-                    onChange={event => setCustomerForm({ ...customerForm, customer_phone: event.target.value })}
+                    onChange={event => setCustomerForm({ ...customerForm, customer_phone: normalizePhoneInput(event.target.value) })}
                   />
                 </div>
                 <div className="form-group">

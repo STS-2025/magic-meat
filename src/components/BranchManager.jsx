@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Store, Plus, MapPin, Phone, CheckCircle2, X, Pencil, Smartphone } from 'lucide-react';
 import { createBranchRecord, updateBranchRecord, saveBranchLogin, isConfigured } from '../services/supabase.js';
+import { isValidPhoneNumber, normalizePhoneInput, PHONE_NUMBER_ERROR } from '../utils/phone.js';
 import { useToast } from './ToastProvider.jsx';
 
 export default function BranchManager({ branches, onBranchAdded }) {
@@ -20,6 +21,10 @@ export default function BranchManager({ branches, onBranchAdded }) {
   async function handleSaveBranch(e) {
     e.preventDefault();
     if (!formData.name || saving) return;
+    if (!isValidPhoneNumber(formData.phone, { required: false })) {
+      toast(PHONE_NUMBER_ERROR, 'error');
+      return;
+    }
     if (isConfigured && !editingBranch && formData.password.length < 8) {
       toast('Set a branch manager password with at least 8 characters.', 'error');
       return;
@@ -96,7 +101,7 @@ export default function BranchManager({ branches, onBranchAdded }) {
       code: branch.code || '',
       name: branch.name || '',
       address: branch.address || '',
-      phone: branch.phone || '',
+      phone: normalizePhoneInput(branch.phone || ''),
       upi_id: branch.upi_id || '',
       password: ''
     });
@@ -214,10 +219,13 @@ export default function BranchManager({ branches, onBranchAdded }) {
                 <div className="form-group">
                   <label>Store Contact Phone</label>
                   <input
-                    type="text"
-                    placeholder="e.g. +91 98404 55667"
+                    type="tel"
+                    inputMode="numeric"
+                    pattern="[0-9]{10}"
+                    maxLength={10}
+                    placeholder="10-digit phone number"
                     value={formData.phone}
-                    onChange={e => setFormData({ ...formData, phone: e.target.value })}
+                    onChange={e => setFormData({ ...formData, phone: normalizePhoneInput(e.target.value) })}
                   />
                 </div>
 
