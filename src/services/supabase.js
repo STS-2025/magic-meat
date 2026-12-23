@@ -198,18 +198,21 @@ export async function fetchLoginBranches() {
   return fetchBranches();
 }
 
-export async function fetchAdminLoginEmail() {
+export async function fetchAdminLoginEmails() {
   if (!isConfigured || !supabase) {
-    return { email: '', error: 'Supabase is not configured.' };
+    return { emails: [], error: 'Supabase is not configured.' };
   }
 
   try {
-    const { data, error } = await supabase.rpc('get_admin_login_email');
-    if (error) return { email: '', error: error.message };
-    return { email: typeof data === 'string' ? data.trim() : '', error: '' };
+    const { data, error } = await supabase.rpc('get_admin_login_emails');
+    if (error) return { emails: [], error: error.message };
+    const emails = (Array.isArray(data) ? data : [])
+      .map(email => typeof email === 'string' ? email.trim() : '')
+      .filter(Boolean);
+    return { emails, error: '' };
   } catch (error) {
     return {
-      email: '',
+      emails: [],
       error: error instanceof Error ? error.message : 'Could not load the Admin email.'
     };
   }

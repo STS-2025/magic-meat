@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Lock, ArrowRight, Store, Eye, EyeOff, Mail } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { supabase, isConfigured, fetchAdminLoginEmail, fetchLoginBranches } from '../services/supabase.js';
+import { supabase, isConfigured, fetchAdminLoginEmails, fetchLoginBranches } from '../services/supabase.js';
 import { useToast } from './ToastProvider.jsx';
 
 export default function Login({ authNotice, onLogout }) {
@@ -55,16 +55,16 @@ export default function Login({ authNotice, onLogout }) {
     }
 
     try {
-      let email = '';
+      let candidateEmails = [];
       if (account === 'admin') {
-        const result = await fetchAdminLoginEmail();
-        if (!result.email) {
-          const msg = 'The Admin account is unavailable. Please contact the administrator.';
+        const result = await fetchAdminLoginEmails();
+        if (result.error || !result.emails.length) {
+          const msg = 'Admin accounts are unavailable. Please contact the administrator.';
           setError(msg);
           toast(msg, 'error');
           return;
         }
-        email = result.email;
+        candidateEmails = result.emails;
       } else {
         const { data, error: branchError } = await supabase.rpc('get_branch_login_email', {
           p_branch_code: account
@@ -78,13 +78,20 @@ export default function Login({ authNotice, onLogout }) {
           return;
         }
 
-        email = data;
+        candidateEmails = [data];
       }
 
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password
-      });
+      let error = null;
+      for (const email of candidateEmails) {
+        const result = await supabase.auth.signInWithPassword({ email, password });
+        if (!result.error) {
+          error = null;
+          break;
+        }
+        error = result.error;
+        const message = error.message?.toLowerCase() || '';
+        if (message.includes('network') || message.includes('fetch')) break;
+      }
 
       if (error) {
         const message = error.message?.toLowerCase() || '';
@@ -191,7 +198,7 @@ export default function Login({ authNotice, onLogout }) {
         )}
         {error && <p className="auth-alert error-alert" role="alert">{error}</p>}
 
-        <p className="auth-tagline">Each account only opens its assigned branch. Ask the owner to set up your password.</p>
+        <p className="auth-tagline">Admins sign in with their own password. Branch users sign in with their branch code.</p>
       </div>
     </div>
   );

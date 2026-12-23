@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, Mail } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { isConfigured, supabase, fetchAdminLoginEmail } from '../services/supabase.js';
+import { isConfigured, supabase } from '../services/supabase.js';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
-  const [sentTo, setSentTo] = useState('');
   const [error, setError] = useState('');
 
   async function handleSubmit(event) {
@@ -22,21 +21,11 @@ export default function ForgotPassword() {
 
     setLoading(true);
     try {
-      const adminResult = await fetchAdminLoginEmail();
-      if (!adminResult.email) {
-        setError('Could not load the Admin email from Supabase. Please try again later.');
-        return;
-      }
-      if (email.trim().toLowerCase() !== adminResult.email.toLowerCase()) {
-        setError('The admin mail is wrong.');
-        return;
-      }
-
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(adminResult.email, {
+      const resetEmail = email.trim().toLowerCase();
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(resetEmail, {
         redirectTo: `${window.location.origin}/reset-password`
       });
       if (resetError) throw resetError;
-      setSentTo(adminResult.email);
       setSent(true);
     } catch {
       setError('Could not send the reset link. Please try again later.');
@@ -51,19 +40,19 @@ export default function ForgotPassword() {
         <div className="auth-brand">
           <img className="auth-logo-icon" src="/magic-meat-logo.png" alt="MAGIC MEAT logo" />
           <h1>Forgot password?</h1>
-          <p className="auth-tagline">Enter the Admin email to receive a password reset link.</p>
+          <p className="auth-tagline">Enter your admin email to receive a password reset link.</p>
         </div>
 
         <form className="auth-reset-form" onSubmit={handleSubmit}>
           <div className="input-field">
-            <label htmlFor="admin-reset-email">Admin email</label>
+            <label htmlFor="admin-reset-email">Your admin email</label>
             <div className="input-wrap">
               <Mail size={16} className="field-icon" />
               <input
                 id="admin-reset-email"
                 type="email"
                 autoComplete="email"
-                placeholder="Enter the admin email"
+                placeholder="Enter your admin email"
                 required
                 value={email}
                 onChange={event => {
@@ -77,7 +66,7 @@ export default function ForgotPassword() {
           {error && <p className="auth-alert error-alert" role="alert">{error}</p>}
           {sent && (
             <p className="auth-alert success-alert" role="status">
-              If the admin account exists, Supabase has sent a reset link to {sentTo}.
+              If an admin account exists for that email, Supabase has sent a reset link.
             </p>
           )}
 

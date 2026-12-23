@@ -42,7 +42,7 @@ export default function CreditManagement({ profile, branches, branch }) {
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
-  const [expandedBillId, setExpandedBillId] = useState(null);
+  const [historyBill, setHistoryBill] = useState(null);
 
   const loadBills = useCallback(async () => {
     setLoading(true);
@@ -358,30 +358,13 @@ export default function CreditManagement({ profile, branches, branch }) {
                             type="button"
                             className="btn-outline btn-sm"
                             aria-label={`Show payment history for ${bill.invoice_code || bill.invoice_no}`}
-                            onClick={() => setExpandedBillId(current => current === bill.id ? null : bill.id)}
+                            onClick={() => setHistoryBill(bill)}
                           >
                             <Eye size={14} /> History
                           </button>
                         </div>
                       </td>
                     </tr>
-                    {expandedBillId === bill.id && (
-                      <tr className="credit-payment-history-row">
-                        <td colSpan={isOwner ? 9 : 8}>
-                          <div className="credit-payment-history">
-                            <strong>Paid at checkout: {money(bill.paid_at_sale)}</strong>
-                            {bill.credit_payments?.length ? bill.credit_payments.map(payment => (
-                              <div className="credit-payment-history-entry" key={payment.id}>
-                                <span>{dateOnly(payment.payment_date || payment.created_at)}</span>
-                                <span>{payment.payment_method}</span>
-                                {payment.notes && <span>{payment.notes}</span>}
-                                <strong>{money(payment.amount)}</strong>
-                              </div>
-                            )) : <span>No later payments recorded.</span>}
-                          </div>
-                        </td>
-                      </tr>
-                    )}
                   </React.Fragment>
                 ))}
               </tbody>
@@ -390,6 +373,53 @@ export default function CreditManagement({ profile, branches, branch }) {
         )}
       </div>
 
+
+      {historyBill && (
+        <div className="modal-backdrop credit-payment-backdrop" onMouseDown={event => {
+          if (event.target === event.currentTarget) setHistoryBill(null);
+        }}>
+          <section className="modal-content credit-history-dialog" role="dialog" aria-modal="true" aria-labelledby="credit-history-title">
+            <div className="modal-header">
+              <div>
+                <h2 id="credit-history-title">Credit Bill History</h2>
+                <p>{historyBill.customer_name || 'Customer'} {'\u00b7'} {historyBill.invoice_code || `MM-${historyBill.invoice_no}`}</p>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setHistoryBill(null)} aria-label="Close history">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="modal-body credit-history-dialog-body">
+              <div className="credit-history-summary">
+                <div><span>Bill total</span><strong>{money(historyBill.total_amount)}</strong></div>
+                <div><span>Paid</span><strong>{money(historyBill.paid_amount)}</strong></div>
+                <div><span>Balance due</span><strong>{money(historyBill.balance_due)}</strong></div>
+              </div>
+              <div className="credit-payment-history">
+                <strong>Payments</strong>
+                {Number(historyBill.paid_at_sale) > 0 && (
+                  <div className="credit-payment-history-entry">
+                    <span>{dateOnly(historyBill.created_at)}</span>
+                    <span>At checkout</span>
+                    <span>Initial payment</span>
+                    <strong>{money(historyBill.paid_at_sale)}</strong>
+                  </div>
+                )}
+                {historyBill.credit_payments?.length ? historyBill.credit_payments.map((payment, index) => (
+                  <div className="credit-payment-history-entry" key={payment.id || `${payment.payment_date}-${index}`}>
+                    <span>{dateOnly(payment.payment_date || payment.created_at)}</span>
+                    <span>{payment.payment_method || '\u2014'}</span>
+                    <span>{payment.notes || '\u2014'}</span>
+                    <strong>{money(payment.amount)}</strong>
+                  </div>
+                )) : Number(historyBill.paid_at_sale) <= 0 && <span>No payments recorded for this bill.</span>}
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn-secondary" onClick={() => setHistoryBill(null)}>Close</button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {selectedBill && (
         <div className="modal-backdrop credit-payment-backdrop" onMouseDown={event => {

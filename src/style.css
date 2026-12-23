@@ -6129,6 +6129,85 @@ svg {
   width: min(460px, calc(100vw - 24px));
 }
 
+.credit-history-dialog {
+  width: min(680px, calc(100vw - 24px));
+}
+
+.credit-history-dialog .modal-header h2 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 18px;
+}
+
+.credit-history-dialog .modal-header p {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.credit-history-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.credit-history-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.credit-history-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 11px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.credit-history-summary span {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.credit-history-summary strong {
+  overflow-wrap: anywhere;
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.credit-history-dialog .credit-payment-history-entry {
+  grid-template-columns: minmax(100px, 1fr) minmax(70px, 0.6fr) minmax(100px, 1.4fr) auto;
+}
+
+.credit-history-dialog .modal-footer {
+  justify-content: flex-end;
+}
+
+@media (max-width: 560px) {
+  .credit-history-dialog-body {
+    padding: 16px;
+  }
+
+  .credit-history-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .credit-history-dialog .credit-payment-history-entry {
+    grid-template-columns: 1fr auto;
+    gap: 6px 10px;
+  }
+
+  .credit-history-dialog .credit-payment-history-entry strong {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
 .credit-payment-dialog .modal-header p {
   margin-top: 4px;
   color: #64748b;
