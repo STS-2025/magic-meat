@@ -336,18 +336,18 @@ export default function CreditManagement({ profile, branches, branch }) {
                 {visibleBills.map(bill => (
                   <React.Fragment key={bill.id}>
                     <tr>
-                      <td className="font-mono">{bill.invoice_code || `MM-${bill.invoice_no}`}</td>
-                      <td>{dateTime(bill.created_at)}</td>
-                      <td>
+                      <td className="font-mono" data-label="Bill">{bill.invoice_code || `MM-${bill.invoice_no}`}</td>
+                      <td data-label="Date">{dateTime(bill.created_at)}</td>
+                      <td data-label="Customer">
                         <strong>{bill.customer_name || 'Customer'}</strong>
                         {bill.customer_phone && <small className="credit-customer-phone">{bill.customer_phone}</small>}
                       </td>
-                      {isOwner && <td>{bill.branch_name}</td>}
-                      <td>{money(bill.total_amount)}</td>
-                      <td>{money(bill.paid_amount)}</td>
-                      <td className={bill.balance_due > 0 ? 'credit-amount-due' : ''}>{money(bill.balance_due)}</td>
-                      <td><span className={`badge-pill ${bill.balance_due > 0 ? 'pill-amber' : 'pill-green'}`}>{bill.balance_due > 0 ? 'Open' : 'Paid'}</span></td>
-                      <td>
+                      {isOwner && <td data-label="Branch">{bill.branch_name}</td>}
+                      <td data-label="Total">{money(bill.total_amount)}</td>
+                      <td data-label="Paid">{money(bill.paid_amount)}</td>
+                      <td data-label="Balance" className={bill.balance_due > 0 ? 'credit-amount-due' : ''}>{money(bill.balance_due)}</td>
+                      <td data-label="Status"><span className={`badge-pill ${bill.balance_due > 0 ? 'pill-amber' : 'pill-green'}`}>{bill.balance_due > 0 ? 'Open' : 'Paid'}</span></td>
+                      <td data-label="Actions" className="credit-mobile-actions-cell">
                         <div className="credit-row-actions">
                           {bill.balance_due > 0 && (
                             <button type="button" className="btn-primary btn-sm" onClick={() => beginPayment(bill)}>

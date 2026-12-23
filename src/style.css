@@ -6263,13 +6263,52 @@ svg {
 }
 
 @media (max-width: 700px) {
+  .credit-management-page,
+  .customers-page {
+    padding: 14px 12px 24px;
+  }
+
+  .credit-management-page .admin-header-row,
+  .customers-page .admin-header-row {
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .credit-management-page .admin-page-title,
+  .customers-page .admin-page-title {
+    font-size: 21px;
+  }
+
+  .credit-management-page .credit-actions-bar,
+  .customers-page .admin-actions-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+
+  .credit-management-page .credit-actions-bar > *,
+  .customers-page .admin-actions-bar > * {
+    width: 100%;
+    justify-content: center;
+  }
+
   .credit-summary-grid {
-    grid-template-columns: 1fr;
-    gap: 9px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 14px 0;
+  }
+
+  .credit-summary-grid .kpi-card {
+    padding: 12px;
+  }
+
+  .credit-summary-grid .kpi-card:last-child {
+    grid-column: 1 / -1;
   }
 
   .credit-summary-grid .kpi-value {
     margin-top: 6px;
+    font-size: clamp(18px, 5vw, 23px);
   }
 
   .credit-history-toolbar {
@@ -6286,6 +6325,11 @@ svg {
   .credit-search,
   .credit-section-tabs {
     width: 100%;
+  }
+
+  .credit-search {
+    flex: 0 0 auto;
+    min-height: 42px;
   }
 
   .credit-section-tabs {
@@ -6306,6 +6350,94 @@ svg {
 
   .credit-payment-history-entry {
     grid-template-columns: 1fr auto;
+  }
+
+  .customers-page-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .customers-page-toolbar .credit-search {
+    grid-column: 1 / -1;
+    flex: none;
+  }
+
+  .customers-page-toolbar .filter-group,
+  .customers-page-toolbar select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .customers-page-toolbar .record-count {
+    justify-self: end;
+    white-space: nowrap;
+  }
+
+  .credit-management-page .custom-table-wrap,
+  .customers-page .custom-table-wrap {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .credit-management-page .credit-history-table {
+    width: max-content;
+    min-width: 850px;
+    table-layout: auto;
+  }
+
+  .customers-page .credit-customers-table {
+    width: max-content;
+    min-width: 700px;
+    table-layout: auto;
+  }
+
+  .credit-management-page .credit-history-table th,
+  .credit-management-page .credit-history-table td,
+  .customers-page .credit-customers-table th,
+  .customers-page .credit-customers-table td {
+    padding: 9px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .credit-management-page .credit-history-table th,
+  .customers-page .credit-customers-table th {
+    font-size: 10px;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+
+  .customers-page .credit-customers-table td[data-label="Customer"] {
+    min-width: 140px;
+  }
+
+  .customers-page .credit-customers-table td[data-label="Address"] {
+    min-width: 130px;
+    max-width: 180px;
+    white-space: normal;
+  }
+
+  .credit-management-page .credit-history-table td[data-label="Actions"],
+  .customers-page .credit-customers-table td[data-label="Actions"] {
+    min-width: 150px;
+  }
+
+  .credit-row-actions {
+    flex-wrap: nowrap;
+    width: max-content;
+  }
+
+  .credit-management-page .credit-row-actions > *,
+  .customers-page .credit-row-actions > * {
+    min-height: 34px;
+    white-space: nowrap;
+  }
+
+  .customers-page .credit-history-panel {
+    margin: 0;
   }
 }
 

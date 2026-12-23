@@ -237,21 +237,21 @@ export default function Customers({ profile, branches, branch }) {
               <tbody>
                 {visibleCustomers.map(customer => (
                   <tr key={customer.id}>
-                    <td>
+                    <td data-label="Customer">
                       <div className="customer-name-cell">
                         <strong>{customer.customer_name}</strong>
                         <small className="credit-customer-phone"><Phone size={12} /> {customer.customer_phone}</small>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Address">
                       {customer.address
                         ? <span className="customer-address-cell"><MapPin size={13} /> {customer.address}</span>
                         : <span className="customer-muted">-</span>}
                     </td>
-                    {isOwner && <td>{customer.branch_names?.join(', ') || '-'}</td>}
-                    <td>{customer.bill_count || 0}</td>
-                    <td className={customer.balance_due > 0 ? 'credit-amount-due' : ''}>{money(customer.balance_due)}</td>
-                    <td>
+                    {isOwner && <td data-label="Branch">{customer.branch_names?.join(', ') || '-'}</td>}
+                    <td data-label="Credit bills">{customer.bill_count || 0}</td>
+                    <td data-label="Amount due" className={customer.balance_due > 0 ? 'credit-amount-due' : ''}>{money(customer.balance_due)}</td>
+                    <td data-label="Actions" className="customer-mobile-actions-cell">
                       <div className="credit-row-actions">
                         <button type="button" className="btn-outline btn-sm" onClick={() => openEditCustomer(customer)} aria-label={`Edit ${customer.customer_name}`}><Pencil size={13} /> Edit</button>
                         <button type="button" className="btn-outline btn-sm customer-delete-button" onClick={() => handleDeleteCustomer(customer)} aria-label={`Delete ${customer.customer_name}`}><Trash2 size={13} /> Delete</button>
