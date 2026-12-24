@@ -5993,6 +5993,12 @@ svg {
   font-size: 11px;
 }
 
+
+/* Customer Page Styles */
+.Customer-Name-Col{
+  width: 30px;
+}
+
 .customers-page-toolbar {
   margin-bottom: 14px;
 }
@@ -6095,6 +6101,71 @@ svg {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.customer-options-wrap {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.customer-options-button {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #475569;
+  cursor: pointer;
+}
+
+.customer-options-button:hover,
+.customer-options-button[aria-expanded="true"] {
+  border-color: #94a3b8;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.customer-options-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  display: flex;
+  min-width: 132px;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgb(15 23 42 / 14%);
+}
+
+.customer-options-menu button {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #334155;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+
+.customer-options-menu button:hover {
+  background: #f1f5f9;
+}
+
+.customer-options-menu .customer-delete-button {
+  color: #b91c1c;
 }
 
 .credit-payment-history-row td {

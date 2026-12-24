@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { MapPin, Phone, Plus, Search, Users, X, Pencil, Trash2 } from 'lucide-react';
+import { Banknote, CreditCard, EllipsisVertical, MapPin, Pencil, Phone, Plus, Search, Smartphone, Trash2, Users, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { createCustomer, deleteCustomer, fetchCreditCustomers, fetchCustomers, updateCustomer } from '../services/supabase.js';
+import { createCustomer, deleteCustomer, fetchCreditCustomers, fetchCustomers, recordCustomerCreditPayment, updateCustomer } from '../services/supabase.js';
 import { isValidPhoneNumber, normalizePhoneInput, PHONE_NUMBER_ERROR } from '../utils/phone.js';
 import { useToast } from './ToastProvider.jsx';
 
@@ -21,6 +21,12 @@ export default function Customers({ profile, branches, branch }) {
   const [editingCustomer, setEditingCustomer] = useState(null);
   const [form, setForm] = useState({ ...EMPTY_FORM, branch_id: '' });
   const [saving, setSaving] = useState(false);
+  const [collectingCustomer, setCollectingCustomer] = useState(null);
+  const [collectionAmount, setCollectionAmount] = useState('');
+  const [collectionMethod, setCollectionMethod] = useState('cash');
+  const [collectionNotes, setCollectionNotes] = useState('');
+  const [collectionSaving, setCollectionSaving] = useState(false);
+  const [openCustomerMenu, setOpenCustomerMenu] = useState(null);
 
   const loadCustomers = useCallback(async () => {
     setLoading(true);
@@ -168,6 +174,46 @@ export default function Customers({ profile, branches, branch }) {
     await loadCustomers();
   }
 
+  function openCollection(customer) {
+    setCollectingCustomer(customer);
+    setCollectionAmount(Number(customer.balance_due || 0).toFixed(2));
+    setCollectionMethod('cash');
+    setCollectionNotes('');
+  }
+
+  async function handleCollection(event) {
+    event.preventDefault();
+    if (!collectingCustomer || collectionSaving) return;
+    const amount = Number(collectionAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > Number(collectingCustomer.balance_due || 0)) {
+      toast(`Enter an amount greater than zero and no more than ${money(collectingCustomer.balance_due)}.`, 'error');
+      return;
+    }
+
+    setCollectionSaving(true);
+    const result = await recordCustomerCreditPayment({
+      customerName: collectingCustomer.customer_name,
+      customerPhone: collectingCustomer.customer_phone,
+      branchId: isOwner
+        ? (branchFilter === 'all'
+          ? (collectingCustomer.customer_phone ? null : collectingCustomer.branch_id)
+          : branchFilter)
+        : branch?.id,
+      amount,
+      paymentMethod: collectionMethod,
+      notes: collectionNotes
+    });
+    setCollectionSaving(false);
+    if (!result.success) {
+      toast(`Could not record payment: ${result.error || 'Unknown error'}`, 'error');
+      return;
+    }
+
+    setCollectingCustomer(null);
+    await loadCustomers();
+    toast(`Payment recorded across ${result.data?.allocations?.length || 0} oldest bill(s).`);
+  }
+
   function closeForm() {
     if (saving) return;
     setShowForm(false);
@@ -237,7 +283,7 @@ export default function Customers({ profile, branches, branch }) {
               <tbody>
                 {visibleCustomers.map(customer => (
                   <tr key={customer.id}>
-                    <td data-label="Customer">
+                    <td data-label="Customer" className='Customer-Name-Col'>
                       <div className="customer-name-cell">
                         <strong>{customer.customer_name}</strong>
                         <small className="credit-customer-phone"><Phone size={12} /> {customer.customer_phone}</small>
@@ -253,9 +299,26 @@ export default function Customers({ profile, branches, branch }) {
                     <td data-label="Amount due" className={customer.balance_due > 0 ? 'credit-amount-due' : ''}>{money(customer.balance_due)}</td>
                     <td data-label="Actions" className="customer-mobile-actions-cell">
                       <div className="credit-row-actions">
-                        <button type="button" className="btn-outline btn-sm" onClick={() => openEditCustomer(customer)} aria-label={`Edit ${customer.customer_name}`}><Pencil size={13} /> Edit</button>
-                        <button type="button" className="btn-outline btn-sm customer-delete-button" onClick={() => handleDeleteCustomer(customer)} aria-label={`Delete ${customer.customer_name}`}><Trash2 size={13} /> Delete</button>
+                        {customer.balance_due > 0 && <button type="button" className="btn-primary btn-sm" onClick={() => openCollection(customer)} aria-label={`Collect payment from ${customer.customer_name}`}><Banknote size={13} /> Collect</button>}
                         {customer.bill_count > 0 && <Link className="btn-outline btn-sm" to={`/credit?search=${encodeURIComponent(customer.customer_phone || customer.customer_name)}`}>View bills</Link>}
+                        <div className="customer-options-wrap">
+                          <button
+                            type="button"
+                            className="customer-options-button"
+                            aria-label={`More options for ${customer.customer_name}`}
+                            aria-haspopup="menu"
+                            aria-expanded={openCustomerMenu === customer.id}
+                            onClick={() => setOpenCustomerMenu(current => current === customer.id ? null : customer.id)}
+                          >
+                            <EllipsisVertical size={18} />
+                          </button>
+                          {openCustomerMenu === customer.id && (
+                            <div className="customer-options-menu" role="menu">
+                              <button type="button" role="menuitem" onClick={() => { setOpenCustomerMenu(null); openEditCustomer(customer); }}><Pencil size={14} /> Edit</button>
+                              <button type="button" role="menuitem" className="customer-delete-button" onClick={() => { setOpenCustomerMenu(null); handleDeleteCustomer(customer); }}><Trash2 size={14} /> Delete</button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </td>
                   </tr>
@@ -310,6 +373,56 @@ export default function Customers({ profile, branches, branch }) {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {collectingCustomer && (
+        <div className="modal-backdrop credit-payment-backdrop" onMouseDown={event => {
+          if (event.target === event.currentTarget && !collectionSaving) setCollectingCustomer(null);
+        }}>
+          <form className="modal-content credit-payment-dialog" onSubmit={handleCollection}>
+            <div className="modal-header">
+              <div>
+                <h2>Collect Customer Payment</h2>
+                <p>{collectingCustomer.customer_name}{collectingCustomer.customer_phone ? ` · ${collectingCustomer.customer_phone}` : ''}</p>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setCollectingCustomer(null)} disabled={collectionSaving} aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="modal-body credit-payment-body">
+              <div className="credit-payment-balance-line"><span>Total amount due</span><strong>{money(collectingCustomer.balance_due)}</strong></div>
+              <p className="credit-allocation-hint">Payment will be deducted from the oldest unpaid bill first.</p>
+              <label htmlFor="customer-page-collection-amount">Amount received</label>
+              <input
+                id="customer-page-collection-amount"
+                type="number"
+                min="0.01"
+                max={collectingCustomer.balance_due}
+                step="0.01"
+                required
+                value={collectionAmount}
+                onChange={event => setCollectionAmount(event.target.value)}
+              />
+              <label>Payment mode</label>
+              <div className="credit-collection-methods">
+                {[
+                  ['cash', <Banknote size={15} />, 'Cash'],
+                  ['upi', <Smartphone size={15} />, 'UPI'],
+                  ['card', <CreditCard size={15} />, 'Card']
+                ].map(([value, icon, label]) => (
+                  <button type="button" key={value} className={`pay-btn ${collectionMethod === value ? 'active' : ''}`} onClick={() => setCollectionMethod(value)}>
+                    {icon} {label}
+                  </button>
+                ))}
+              </div>
+              <label htmlFor="customer-page-collection-notes">Notes (optional)</label>
+              <input id="customer-page-collection-notes" type="text" value={collectionNotes} onChange={event => setCollectionNotes(event.target.value)} />
+              <button type="submit" className="btn-primary" disabled={collectionSaving}>
+                {collectionSaving ? 'Saving payment…' : 'Save payment'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
